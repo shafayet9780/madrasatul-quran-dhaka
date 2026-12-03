@@ -1,8 +1,10 @@
 import 'server-only';
-import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { getAdmissionsDb } from './db';
 import { localOverrides } from './local';
-import { classesAcrossVersions, type FormOption, type FormSnapshot } from './form-config';
+import { NO_ROUTE, classesAcrossVersions, type FormOption, type FormSnapshot } from './form-config';
+import { findStop } from './transport';
+import { transportQuestions, withLaterStops } from './transport-change';
 import { admissionCycles, admissionSnapshots, applicationSerials, applications } from './schema';
 import { hasTestPass } from './test-pass';
 import { FormConfigError, buildSnapshot, cycleWindow, type CycleWindow, type FormDocument } from './snapshot';
@@ -129,6 +131,23 @@ export async function syncCycle(doc: FormDocument | null, now: Date = new Date()
     window: cycleWindow(current.snapshot.settings, now),
     problems,
   };
+}
+
+/**
+ * The application's form version, with the stops added since when the office chose one of them
+ * (its PDF, detail page and Sheet row then name the stop). Otherwise the version as it is.
+ */
+export async function withOfficeStops(app: { cycleId: string; answers: Record<string, unknown> }, snapshot: FormSnapshot): Promise<FormSnapshot> {
+  const stop = transportQuestions(snapshot)?.stop;
+  const value = stop && app.answers[stop.key];
+  if (!value || value === NO_ROUTE || findStop(snapshot.transport, value)) return snapshot;
+  // Every version of the cycle, newest first: the stop may have been removed since the office chose it.
+  const rows = await getAdmissionsDb()
+    .select({ snapshot: admissionSnapshots.snapshot })
+    .from(admissionSnapshots)
+    .where(eq(admissionSnapshots.cycleId, app.cycleId))
+    .orderBy(desc(admissionSnapshots.version));
+  return rows.reduce((own, r) => withLaterStops(own, r.snapshot), snapshot);
 }
 
 /** The form version an application was answered against. */

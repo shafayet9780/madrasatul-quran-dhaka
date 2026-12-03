@@ -3,13 +3,15 @@ import { and, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } f
 import type { ApplicationStatus } from './admin-labels';
 import type { FileAnswer } from './answers';
 import { ageWarning, classWarnings, movableClasses, officeClasses } from './class-change';
-import { cycleClasses, loadSnapshot } from './cycle';
+import { cycleClasses, loadSnapshot, routeSeats, withOfficeStops } from './cycle';
 import { getAdmissionsDb } from './db';
 import { evalReceiptRef } from './admin-labels';
 import { label, logEvent, type Application } from './drafts';
 import { NO_ROUTE, fieldWithRole, type FormSnapshot } from './form-config';
+import { BOOKED_STATUSES, transportAcrossVersions, transportSummary } from './transport';
+import { applyTransport, transportQuestions, transportText, type TransportChoice } from './transport-change';
 import { parseApplicationId } from './ids';
-import { normaliseMobile, toAsciiDigits } from './normalise';
+import { normaliseMobile, toAsciiDigits, toBengaliDigits as bnDigits } from './normalise';
 import { admissionCycles, applicationEvents, applications, payments } from './schema';
 import { blobStore, type BlobStore } from './uploads';
 import { isOwnKey } from './files';
@@ -170,7 +172,8 @@ export async function applicationDetail(id: string) {
     db.select().from(payments).where(eq(payments.applicationId, id)).orderBy(desc(payments.createdAt)),
     db.select().from(applicationEvents).where(eq(applicationEvents.applicationId, id)).orderBy(desc(applicationEvents.createdAt), desc(applicationEvents.id)).limit(100),
   ]);
-  return snapshot ? { app, snapshot, payments: paymentRows, events } : null;
+  // A stop the office chose that the guardian's form version did not have is named from the current routes.
+  return snapshot ? { app, snapshot: await withOfficeStops(app, snapshot), payments: paymentRows, events } : null;
 }
 
 export type ClassChange = { ok: true; warnings: string[] } | { ok: false; reason: 'not_found' | 'not_paid' | 'unknown_class' | 'same' | 'changed' };
@@ -204,6 +207,54 @@ export async function changeClass(id: string, value: string): Promise<ClassChang
   const from = [...officeClasses(cycle.snapshot), ...officeClasses(appSnapshot)].find((o) => o.value === app.classValue);
   await logEvent(id, app.publicRef, 'class_changed', 'admin', { from: from ? from.label.bengali : app.classValue, to: option.label.bengali });
   return { ok: true, warnings: classWarnings(appSnapshot, answers, option, app.dateOfBirth, cycle.session) };
+}
+
+export type TransportChange = { ok: true; warnings: string[] } | { ok: false; reason: 'not_found' | 'not_paid' | 'no_transport' | 'invalid' | 'same' | 'changed' };
+
+/**
+ * The office changes a paid application's transport: interest, and the stop (any stop of the
+ * current routes, or one the application already had) or "not on a route" with the area. The
+ * Sheet row and PDF follow; a route with no seats left comes back as a warning, never a refusal.
+ */
+export async function changeTransport(id: string, choice: TransportChoice): Promise<TransportChange> {
+  const db = getAdmissionsDb();
+  const [app] = await db.select().from(applications).where(eq(applications.id, id));
+  const cycle = await adminCycle();
+  if (!app || !cycle || app.cycleId !== cycle.cycleId) return { ok: false, reason: 'not_found' };
+  if (!app.publicRef) return { ok: false, reason: 'not_paid' };
+  const appSnapshot = await loadSnapshot(app.cycleId, app.snapshotVersion);
+  const q = appSnapshot && transportQuestions(appSnapshot);
+  if (!appSnapshot || !q) return { ok: false, reason: 'no_transport' };
+  const allowed = new Set((cycle.snapshot.transport?.routes ?? []).flatMap((r) => r.stops.map((s) => `${r.key}:${s.key}`)));
+  const kept = app.answers[q.stop.key];
+  if (typeof kept === 'string') allowed.add(kept);
+  const answers = applyTransport(app.answers, q, choice, allowed);
+  if (!answers) return { ok: false, reason: 'invalid' };
+  const keys = [q.interest.key, q.stop.key, ...(q.area ? [q.area.key] : [])];
+  if (keys.every((k) => app.answers[k] === answers[k])) return { ok: false, reason: 'same' };
+  const transport = transportAcrossVersions([appSnapshot, cycle.snapshot]);
+  const [from, to] = [transportText(app.answers, q, transport), transportText(answers, q, transport)];
+  const [changed] = await db
+    .update(applications)
+    // pdfKey cleared: the PDF is made again on its next download.
+    .set({ answers, pdfKey: null, updatedAt: new Date(), mirroredAt: null, mirrorClaimedAt: null })
+    // Guarded on the answers read above: nothing else changed them meanwhile.
+    .where(and(eq(applications.id, id), isNotNull(applications.publicRef), sql`${applications.answers} = ${JSON.stringify(app.answers)}::jsonb`))
+    .returning({ id: applications.id });
+  if (!changed) return { ok: false, reason: 'changed' };
+  await logEvent(id, app.publicRef, 'transport_changed', 'admin', { from, to });
+  return { ok: true, warnings: await seatWarnings(cycle, answers[q.stop.key], q.stop.key, (BOOKED_STATUSES as readonly string[]).includes(app.status)) };
+}
+
+/**
+ * "মিরপুর মাইক্রো রুটে আসন বাকি নেই (আসন ১২, বুক ১২)" when the chosen stop's route is full. Counted
+ * after the change: a booked (admitted) child already holds one of the seats.
+ */
+async function seatWarnings(cycle: AdminCycle, stop: unknown, stopKey: string, booked: boolean): Promise<string[]> {
+  if (typeof stop !== 'string' || stop === NO_ROUTE) return [];
+  const [counts, seats] = await Promise.all([transportCounts(cycle.cycleId, stopKey), routeSeats().catch(() => ({}))]);
+  const route = transportSummary(cycle.snapshot.transport, counts, seats).routes.find((r) => r.route.key === stop.split(':')[0]);
+  return route?.left != null && (booked ? route.left < 0 : route.left <= 0) ? [`${route.route.name.bengali} রুটে আসন বাকি নেই (আসন ${bnDigits(route.seats ?? 0)}, বুক ${bnDigits(route.booked)})`] : [];
 }
 
 export type OutOfAgeRow = { id: string; publicRef: string; name: string | null; classValue: string; warning: string };
