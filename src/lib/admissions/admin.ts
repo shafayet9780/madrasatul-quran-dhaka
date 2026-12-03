@@ -2,11 +2,12 @@ import 'server-only';
 import { and, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { ApplicationStatus } from './admin-labels';
 import type { FileAnswer } from './answers';
+import { ageWarning, classWarnings, movableClasses, officeClasses } from './class-change';
 import { cycleClasses, loadSnapshot } from './cycle';
 import { getAdmissionsDb } from './db';
 import { evalReceiptRef } from './admin-labels';
 import { label, logEvent, type Application } from './drafts';
-import { NO_ROUTE, type FormSnapshot } from './form-config';
+import { NO_ROUTE, fieldWithRole, type FormSnapshot } from './form-config';
 import { parseApplicationId } from './ids';
 import { normaliseMobile, toAsciiDigits } from './normalise';
 import { admissionCycles, applicationEvents, applications, payments } from './schema';
@@ -170,6 +171,55 @@ export async function applicationDetail(id: string) {
     db.select().from(applicationEvents).where(eq(applicationEvents.applicationId, id)).orderBy(desc(applicationEvents.createdAt), desc(applicationEvents.id)).limit(100),
   ]);
   return snapshot ? { app, snapshot, payments: paymentRows, events } : null;
+}
+
+export type ClassChange = { ok: true; warnings: string[] } | { ok: false; reason: 'not_found' | 'not_paid' | 'unknown_class' | 'same' | 'changed' };
+
+/**
+ * The office moves a paid application to another class of the current form. The application ID
+ * stays (the guardian has it on the receipt, the emails and Find my application); the answer, the
+ * class columns (lists, order, export), the Sheet row and the PDF follow the new class. Returns what
+ * the application does not meet in the new class, as warnings (the office decides).
+ */
+export async function changeClass(id: string, value: string): Promise<ClassChange> {
+  const db = getAdmissionsDb();
+  const [app] = await db.select().from(applications).where(eq(applications.id, id));
+  const cycle = await adminCycle();
+  if (!app || !cycle || app.cycleId !== cycle.cycleId) return { ok: false, reason: 'not_found' };
+  if (!app.publicRef) return { ok: false, reason: 'not_paid' };
+  const appSnapshot = await loadSnapshot(app.cycleId, app.snapshotVersion);
+  const classKey = appSnapshot && fieldWithRole(appSnapshot, 'classApplied')?.key;
+  const option = appSnapshot ? movableClasses(cycle.snapshot, appSnapshot).find((o) => o.value === value) : undefined;
+  if (!appSnapshot || !classKey || !option?.code) return { ok: false, reason: 'unknown_class' };
+  if (app.classValue === value) return { ok: false, reason: 'same' };
+  const answers = { ...app.answers, [classKey]: value };
+  const [changed] = await db
+    .update(applications)
+    // pdfKey cleared: the PDF is made again, with the new class, on its next download.
+    .set({ answers, classValue: value, classCode: option.code, pdfKey: null, updatedAt: new Date(), mirroredAt: null, mirrorClaimedAt: null })
+    // Guarded on the class read above (not updatedAt: Postgres keeps microseconds, a JS Date does not).
+    .where(and(eq(applications.id, id), isNotNull(applications.publicRef), app.classValue == null ? isNull(applications.classValue) : eq(applications.classValue, app.classValue)))
+    .returning({ id: applications.id });
+  if (!changed) return { ok: false, reason: 'changed' };
+  const from = [...officeClasses(cycle.snapshot), ...officeClasses(appSnapshot)].find((o) => o.value === app.classValue);
+  await logEvent(id, app.publicRef, 'class_changed', 'admin', { from: from ? from.label.bengali : app.classValue, to: option.label.bengali });
+  return { ok: true, warnings: classWarnings(appSnapshot, answers, option, app.dateOfBirth, cycle.session) };
+}
+
+export type OutOfAgeRow = { id: string; publicRef: string; name: string | null; classValue: string; warning: string };
+
+/** Paid applications whose child is outside the age range of their class, by the current form's ranges. */
+export async function outOfAgeApplications(cycle: AdminCycle): Promise<OutOfAgeRow[]> {
+  const rows = await getAdmissionsDb()
+    .select({ id: applications.id, publicRef: applications.publicRef, name: applications.studentNameBn, classValue: applications.classValue, dateOfBirth: applications.dateOfBirth })
+    .from(applications)
+    .where(and(eq(applications.cycleId, cycle.cycleId), isNotNull(applications.publicRef), eq(applications.isTest, false)))
+    .orderBy(applications.classCode, applications.serial);
+  const classes = officeClasses(cycle.snapshot);
+  return rows.flatMap((r) => {
+    const warning = ageWarning(classes.find((o) => o.value === r.classValue), r.dateOfBirth, cycle.session);
+    return warning && r.publicRef && r.classValue ? [{ id: r.id, publicRef: r.publicRef, name: r.name, classValue: r.classValue, warning }] : [];
+  });
 }
 
 /** Bulk or single status change on paid applications (unpaid ones have no pipeline yet). */

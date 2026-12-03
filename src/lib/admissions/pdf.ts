@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import QRCode from 'qrcode';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { getAdmissionsDb } from './db';
 import type { Application } from './drafts';
 import type { FileAnswer } from './answers';
@@ -156,16 +156,23 @@ export function pdfFileName(app: Pick<Application, 'publicRef' | 'paidAt'>): str
 /**
  * The stored PDF of a paid application, made on first use. Two simultaneous first requests may
  * both render; the second write replaces the first with an identical file. A PDF stored under an
- * older file name (an earlier layout) is made again.
+ * older file name (an earlier layout) is made again. An application the office moved to another
+ * class (its ID no longer starts with the class code) keeps its PDF in a folder of the class, so a
+ * render of the old class still running at the change never overwrites the new class's file.
  */
 export async function ensureApplicationPdf(app: Application, snapshot: FormSnapshot, origin: string, store = blobStore()): Promise<{ key: string; bytes?: Uint8Array }> {
   if (!app.publicRef) throw new Error('The application is not paid yet');
-  const key = `admissions/${app.id}/${pdfFileName(app)}`;
+  const moved = app.classCode && !app.publicRef.startsWith(`${app.classCode}-`) ? `${app.classCode}/` : '';
+  const key = `admissions/${app.id}/${moved}${pdfFileName(app)}`;
   const stored = app.pdfKey === key ? await readStoredPdf(key, store) : null;
   if (stored) return { key, bytes: stored };
   const bytes = await renderPdf(await pdfData(app, snapshot, origin, store));
   await store.put(key, bytes, 'application/pdf', { overwrite: true });
-  await getAdmissionsDb().update(applications).set({ pdfKey: key, updatedAt: new Date() }).where(eq(applications.id, app.id));
+  // Only while the class is the one rendered: a class change meanwhile leaves pdfKey empty, so the next download renders again.
+  await getAdmissionsDb()
+    .update(applications)
+    .set({ pdfKey: key, updatedAt: new Date() })
+    .where(and(eq(applications.id, app.id), app.classValue == null ? isNull(applications.classValue) : eq(applications.classValue, app.classValue)));
   if (app.pdfKey && app.pdfKey !== key) await store.del(app.pdfKey).catch(() => {});
   return { key, bytes };
 }

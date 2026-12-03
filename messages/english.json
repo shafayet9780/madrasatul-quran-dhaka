@@ -859,7 +859,8 @@
       "age": "{years} years {months} months",
       "classFits": "Fits the age",
       "classSpecial": "Special consideration",
-      "classMismatch": "This is outside the usual age for this class. You can still apply; it will be considered at the assessment.",
+      "classAges": "Age {ages}",
+      "classMismatch": "Another class fits the child's age (marked above). You can still apply for this one; it will be considered at the assessment.",
       "several": "You can choose more than one",
       "exclusiveCleared": "Other choices were cleared because ‘{option}’ was ticked.",
       "mobilePrefixHint": "11 digits, like 01712 345678",
@@ -872,7 +873,8 @@
         "invalid_date": "Enter a valid date",
         "invalid_number": "Enter a number",
         "class_requirement": "{class}: {message}",
-        "class_closed": "{class}: closed this session, please choose another class"
+        "class_closed": "{class}: closed this session, please choose another class",
+        "class_age": "{class}: for children aged {ages} on {date}. Choose a class that fits the child's age, or check the date of birth."
       }
     },
     "file": {

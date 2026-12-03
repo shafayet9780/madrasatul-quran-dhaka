@@ -31,7 +31,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 function studentLine(app: Application, snapshot: FormSnapshot, locale: Locale) {
   const classField = fieldWithRole(snapshot, 'classApplied');
-  const option = classField?.options.find((o) => o.value === app.answers[classField.key]);
+  // The office may have moved the child to a class closed in this form version.
+  const option = [...(classField?.options ?? []), ...(classField?.closedOptions ?? [])].find((o) => o.value === app.answers[classField!.key]);
   return [app.studentNameBn, option && txt(option.label, locale)].filter(Boolean).join(', ');
 }
 

@@ -84,6 +84,14 @@ export async function seedSampleApplications(opts: { paid: number; unpaid: numbe
       answers[f.key] = v;
       if (f.type === 'file' && typeof v === 'object') await opts.store.put((v as { key: string }).key, JPEG, 'image/jpeg', { overwrite: true });
     }
+    // The child's age fits the chosen class (the online form refuses others): born in that year's day and month.
+    const classField = fields.find((f) => f.role === 'classApplied');
+    const dobField = fields.find((f) => f.role === 'dateOfBirth');
+    const chosen = classField?.options.find((o) => o.value === answers[classField.key]);
+    const ageMin = chosen?.ageMin ?? (chosen?.ageMax != null ? chosen.ageMax - 1 : undefined);
+    if (dobField && ageMin != null && typeof answers[dobField.key] === 'string') {
+      answers[dobField.key] = `${Number(cycle.session.slice(0, 4)) - ageMin - 1}${(answers[dobField.key] as string).slice(4)}`;
+    }
     await saveDraft(app, cycle.snapshot, answers);
     if (kind !== 'drafts') {
       app = (await getByToken(started.token))!;

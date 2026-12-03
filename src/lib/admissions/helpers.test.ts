@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageOn, classesForAge, parseIsoDate, sessionStart } from './age';
+import { ageOn, classAgesText, classesForAge, classesOutOfAge, parseIsoDate, sessionStart } from './age';
 import { formatApplicationId, parseApplicationId } from './ids';
 import { emailSuggestion, formatMobile, normaliseEmail, normaliseMobile } from './normalise';
 import { fieldWithRole } from './form-config';
@@ -49,6 +49,21 @@ describe('age', () => {
     expect(classesForAge(options, { years: 5, months: 9 })).toEqual(['kg']);
     expect(classesForAge(options, { years: 3, months: 0 })).toEqual([]);
     expect(classesForAge(options, null)).toEqual([]);
+  });
+
+  it('rules out the classes outside the age, never one without a range', () => {
+    const options = [...fieldWithRole(sampleSnapshot(), 'classApplied')!.options, { value: 'hifz', label: { bengali: 'হিফজ' }, code: 'H' }];
+    expect(classesOutOfAge(options, { years: 5, months: 9 })).toEqual(['nursery', 'class_1', 'class_4']);
+    expect(classesOutOfAge(options, null)).toEqual([]);
+  });
+
+  it('writes a class age range', () => {
+    expect(classAgesText({ ageMin: 5, ageMax: 6 }, 'bengali')).toBe('৫');
+    expect(classAgesText({ ageMin: 13, ageMax: 15 }, 'bengali')).toBe('১৩–১৪');
+    expect(classAgesText({ ageMin: 13, ageMax: 15 }, 'english')).toBe('13–14');
+    expect(classAgesText({ ageMin: 13 }, 'english')).toBe('13+');
+    expect(classAgesText({ ageMax: 5 }, 'english')).toBe('0–4');
+    expect(classAgesText({}, 'english')).toBe('');
   });
 });
 

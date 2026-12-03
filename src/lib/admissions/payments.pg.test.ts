@@ -7,7 +7,7 @@ import { TEST_FEE, closePayment, completeAfterResubmit, confirmPayment, latestPa
 import { retryConfirmationEmails, sendConfirmationEmail, type MailMessage } from './mail';
 import { applicationEvents, applications, payments } from './schema';
 import type { FormDocument } from './snapshot';
-import { sampleSnapshot } from './testing/fixtures';
+import { birthDateFor, sampleSnapshot } from './testing/fixtures';
 import { mockGateway, type MockGateway } from './testing/mock-gateway';
 import { startTestDb } from './testing/pg';
 import type { AdmissionsDb } from './db';
@@ -46,7 +46,7 @@ async function submitted(classValue = 'kg', mobile = '01712345678'): Promise<{ a
     student_photo: file('student_photo'),
     student_name_bn: 'আব্দুল্লাহ',
     student_name_en: 'Abdullah',
-    date_of_birth: '2021-03-12',
+    date_of_birth: birthDateFor(classValue),
     class_applied: classValue,
     birth_certificate: file('birth_certificate', 'application/pdf'),
     father_name: 'রফিক',

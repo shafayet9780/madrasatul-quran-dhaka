@@ -3,18 +3,19 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Download, FileText, Image as ImageIcon } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
-import { applicationDetail } from '@/lib/admissions/admin';
+import { adminCycle, applicationDetail } from '@/lib/admissions/admin';
 import { PAYMENT_STATUS_LABEL, evalReceiptRef, eventText, shortDate } from '@/lib/admissions/admin-labels';
 import { answerText } from '@/lib/admissions/answer-text';
 import { isMissingFile, isVisible, type FileAnswer } from '@/lib/admissions/answers';
-import { ageDateText, sessionAgeText } from '@/lib/admissions/age';
+import { ageDateText, classAgesText, sessionAgeText } from '@/lib/admissions/age';
+import { ageWarning, movableClasses, officeClasses } from '@/lib/admissions/class-change';
 import { dateTime, longDate, taka, txt } from '@/lib/admissions/display';
 import { fieldWithRole } from '@/lib/admissions/form-config';
 import { formatMobile, toBengaliDigits as bn } from '@/lib/admissions/normalise';
 import { cn } from '@/lib/utils';
 import { PageTop } from '../../AdminShell';
 import { DeleteUnpaid } from '../ListControls';
-import { AcceptHeld, EvaluationSwitches, NoteForm, ResendEmail, StatusForm } from '../DetailControls';
+import { AcceptHeld, ClassForm, EvaluationSwitches, NoteForm, ResendEmail, StatusForm } from '../DetailControls';
 import { Card, LAT, PageBody } from '../../ui';
 import { StatusBadge } from '../ui';
 import { isOwnKey } from '@/lib/admissions/files';
@@ -32,15 +33,24 @@ type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ from?: s
 
 export default async function ApplicationPage({ params, searchParams }: Props) {
   const [{ id }, { from }] = await Promise.all([params, searchParams]);
-  const detail = await applicationDetail(id);
+  const [detail, cycle] = await Promise.all([applicationDetail(id), adminCycle()]);
   if (!detail) notFound();
   const { app, snapshot, payments, events } = detail;
   const paid = !!app.publicRef;
   const fee = taka(snapshot.settings.evaluationFee, 'bengali');
 
   const classField = fieldWithRole(snapshot, 'classApplied');
+  // The current form's classes and age ranges (the office may have moved the child to one the guardian's version lacked).
+  const classes = cycle?.cycleId === app.cycleId ? officeClasses(cycle.snapshot) : [];
   // A draft may still hold a class closed since (closedOptions).
-  const classLabel = txt([...(classField?.options ?? []), ...(classField?.closedOptions ?? [])].find((o) => o.value === app.classValue)?.label, 'bengali');
+  const classOption = [...classes, ...(classField?.options ?? []), ...(classField?.closedOptions ?? [])].find((o) => o.value === app.classValue);
+  const classLabel = txt(classOption?.label, 'bengali');
+  const outOfAge = classes.length ? ageWarning(classOption, app.dateOfBirth, snapshot.settings.session) : null;
+  const classChoices = (cycle?.cycleId === app.cycleId ? movableClasses(cycle.snapshot, snapshot) : []).map((o) => {
+    const ages = classAgesText(o, 'bengali');
+    const fits = !ageWarning(o, app.dateOfBirth, snapshot.settings.session);
+    return { value: o.value, label: [txt(o.label, 'bengali'), ages && `বয়স ${ages}`, !fits && 'বয়সের বাইরে', o.closed && 'অনলাইনে বন্ধ'].filter(Boolean).join(' · ') };
+  });
   const photoField = fieldWithRole(snapshot, 'studentPhoto');
   const photo = photoField ? (app.answers[photoField.key] as FileAnswer | undefined) : undefined;
   const name = app.studentNameBn || 'নাম দেওয়া হয়নি';
@@ -156,6 +166,13 @@ export default async function ApplicationPage({ params, searchParams }: Props) {
               <Card title="অবস্থা">
                 <StatusForm id={app.id} status={app.status} />
                 <p className="m-0 mt-2.5 text-[13px] text-muted-foreground">ধাপ: জমা, অ্যাসেসমেন্ট নির্ধারিত, অ্যাসেসমেন্ট হয়েছে, সিদ্ধান্ত, ERP-তে পাঠানো</p>
+              </Card>
+            )}
+            {paid && classChoices.length > 0 && (
+              <Card title="শ্রেণি">
+                <ClassForm id={app.id} value={app.classValue ?? ''} label={classLabel} classes={classChoices} />
+                {outOfAge && <p className="m-0 mt-2.5 text-[13px] text-warning">{outOfAge}</p>}
+                <p className="m-0 mt-2.5 text-[13px] text-muted-foreground">স্কুলের পরামর্শে শ্রেণি বদলানো যায়। আইডি <span className={LAT}>{app.publicRef}</span> একই থাকে; শিট ও আবেদনপত্র PDF নতুন শ্রেণিতে আপডেট হয়।</p>
               </Card>
             )}
             {paid && (

@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { addNote, adminCycle, byPublicRef, deleteUnpaid, logReceiptReprint, printReceipts, setEvaluationDay, setStatuses } from '@/lib/admissions/admin';
+import { addNote, adminCycle, byPublicRef, changeClass, deleteUnpaid, logReceiptReprint, printReceipts, setEvaluationDay, setStatuses } from '@/lib/admissions/admin';
 import { MAX_RECEIPTS, OFFICE_STATUSES } from '@/lib/admissions/admin-labels';
 import { parseApplicationId } from '@/lib/admissions/ids';
 import { toBengaliDigits } from '@/lib/admissions/normalise';
@@ -38,6 +38,25 @@ export async function changeStatusAction(ids: string[], next: string): Promise<R
   const changed = await setStatuses(parsed.data.ids, parsed.data.next as (typeof OFFICE_STATUSES)[number]);
   refresh(ids.length === 1 ? ids[0] : undefined);
   return { ok: true, message: changed ? `${toBengaliDigits(changed)}টি আবেদনের অবস্থা বদলানো হয়েছে।` : 'অবস্থা আগে থেকেই এটি ছিল।' };
+}
+
+const CLASS_CHANGE_ERROR = {
+  not_found: BAD_REQUEST.error,
+  not_paid: 'শুধু ফি পরিশোধিত আবেদনের শ্রেণি বদলানো যায়।',
+  unknown_class: 'এই শ্রেণিটি ফর্মে নেই; পেজটি আবার লোড করুন।',
+  same: 'শ্রেণি আগে থেকেই এটি ছিল।',
+  changed: 'এর মধ্যে শ্রেণি বদলানো হয়েছে; পেজটি আবার লোড করুন।',
+} as const;
+
+/** The office moves a paid application to another class; the ID stays. Warnings come back in the message. */
+export async function changeClassAction(appId: string, value: string): Promise<Result> {
+  await assertAdmin();
+  const parsed = z.object({ appId: id, value: z.string().min(1).max(100) }).safeParse({ appId, value });
+  if (!parsed.success) return BAD_REQUEST;
+  const result = await changeClass(parsed.data.appId, parsed.data.value);
+  if (!result.ok) return { ok: false, error: CLASS_CHANGE_ERROR[result.reason] };
+  refresh(appId);
+  return { ok: true, message: `শ্রেণি বদলানো হয়েছে, আইডি একই আছে।${result.warnings.length ? ` খেয়াল করুন: ${result.warnings.join('; ')}।` : ''}` };
 }
 
 export async function evaluationDayAction(appId: string, field: 'attended' | 'evalFee', on: boolean): Promise<Result> {
