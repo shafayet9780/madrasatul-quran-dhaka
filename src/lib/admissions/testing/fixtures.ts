@@ -90,3 +90,6 @@ export function sampleSnapshot(overrides: Partial<FormSnapshot['settings']> = {}
     ],
   };
 }
+
+/** A date of birth inside the sample class's age range (ages on 1 January 2027). */
+export const birthDateFor = (classValue: string) => ({ nursery: '2022-03-12', kg: '2021-03-12', class_1: '2020-03-12', class_4: '2017-03-12' })[classValue] ?? '2021-03-12';

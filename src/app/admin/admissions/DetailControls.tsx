@@ -8,7 +8,7 @@ import { Switch } from '@/components/shadcn/switch';
 import { Textarea } from '@/components/shadcn/textarea';
 import { OFFICE_STATUSES, STATUS_LABEL, type ApplicationStatus } from '@/lib/admissions/admin-labels';
 import { cn } from '@/lib/utils';
-import { acceptHeldAction, addNoteAction, changeStatusAction, evaluationDayAction, resendEmailAction, testPassAction } from './actions';
+import { acceptHeldAction, addNoteAction, changeClassAction, changeStatusAction, evaluationDayAction, resendEmailAction, testPassAction } from './actions';
 
 type Result = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -51,6 +51,32 @@ export function StatusForm({ id, status }: { id: string; status: ApplicationStat
         </select>
         <Button className="h-9" disabled={pending || value === status} onClick={() => run(() => changeStatusAction([id], value))}>
           সেভ করুন
+        </Button>
+      </div>
+      {line}
+    </>
+  );
+}
+
+export type ClassChoice = { value: string; label: string };
+
+/** The office's class change (its recommendation): the ID stays; what the new class needs comes back as warnings. */
+export function ClassForm({ id, value: current, label, classes }: { id: string; value: string; label: string; classes: ClassChoice[] }) {
+  const [value, setValue] = useState(current);
+  const { pending, run, line } = useAction();
+  return (
+    <>
+      <div className="flex gap-2">
+        <select aria-label="শ্রেণি" value={value} onChange={(e) => setValue(e.target.value)} className="h-9 min-w-0 flex-1 rounded-lg border bg-white px-2 text-sm">
+          {!classes.some((c) => c.value === current) && <option value={current}>{label || current || 'বাছাই করা হয়নি'}</option>}
+          {classes.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+        <Button className="h-9" disabled={pending || value === current} onClick={() => run(() => changeClassAction(id, value))}>
+          বদলান
         </Button>
       </div>
       {line}

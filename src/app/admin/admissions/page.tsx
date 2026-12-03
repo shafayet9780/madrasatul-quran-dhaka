@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { currentWindow } from '@/lib/admissions/windows';
 import Link from 'next/link';
-import { adminCycle, overview, transportAreas, transportCounts } from '@/lib/admissions/admin';
+import { adminCycle, outOfAgeApplications, overview, transportAreas, transportCounts } from '@/lib/admissions/admin';
+import { officeClasses } from '@/lib/admissions/class-change';
 import { loadAnsweredSnapshots, routeSeats } from '@/lib/admissions/cycle';
 import { STATUS_LABEL, shortDate } from '@/lib/admissions/admin-labels';
 import { transportSummary, type TransportSummary } from '@/lib/admissions/transport';
@@ -210,7 +211,7 @@ export default async function AdmissionsOverview() {
   const stop = transportFields(snapshot);
   // Drafts' versions too: how they heard counts started applications, so their labels are needed.
   const loading = loadAnsweredSnapshots(cycle.cycleId, { drafts: true });
-  const [o, versions, classes, stopCounts, areas, seats] = await Promise.all([
+  const [o, versions, classes, stopCounts, areas, seats, outOfAge] = await Promise.all([
     overview(cycle.cycleId, heard?.key ?? null),
     loading,
     classOptions(cycle, loading),
@@ -218,7 +219,9 @@ export default async function AdmissionsOverview() {
     stop?.area ? transportAreas(cycle.cycleId, stop.field.key, stop.area.key) : [],
     // Seats are office data from the Studio; without them the card still shows requests and bookings.
     stop ? routeSeats().catch(() => ({})) : {},
+    outOfAgeApplications(cycle),
   ]);
+  const classNames = new Map(officeClasses(snapshot).map((c) => [c.value, txt(c.label, 'bengali')]));
   const transport = adminTransport(cycle, versions);
   const now = new Date();
   const days = dailySeries(o.byDay, now);
@@ -270,6 +273,26 @@ export default async function AdmissionsOverview() {
             <StatTile key={t.label} label={t.label} value={t.value} sub={t.sub} href={t.href} />
           ))}
         </StatTiles>
+
+        {outOfAge.length > 0 && (
+          <Card>
+            <h2 className="m-0 text-[15px] font-semibold">বয়সের সাথে শ্রেণি মিলছে না ({bn(outOfAge.length)}টি)</h2>
+            <p className="m-0 mt-0.5 text-[13px] text-muted-foreground">ফর্মে শ্রেণির বয়সসীমা চালুর আগে জমা হওয়া আবেদন, বা অফিস যাদের শ্রেণি বদলেছে। দরকার হলে আবেদন খুলে শ্রেণি বদলান।</p>
+            <ul className="m-0 mt-3 list-none p-0">
+              {outOfAge.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-t py-2 text-sm">
+                  <Link href={`/admin/admissions/${r.id}`} className={cn(LAT, LINK, 'font-semibold')}>
+                    {r.publicRef}
+                  </Link>
+                  <span>
+                    {r.name ?? 'নাম দেওয়া হয়নি'}, {classNames.get(r.classValue) ?? r.classValue}
+                  </span>
+                  <span className="text-[13px] text-warning">{r.warning}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card className="lg:col-span-2">

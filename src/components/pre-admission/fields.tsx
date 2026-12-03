@@ -7,7 +7,7 @@ import { Checkbox } from '@/components/shadcn/checkbox';
 import { Input } from '@/components/shadcn/input';
 import { RadioGroup, RadioGroupItem } from '@/components/shadcn/radio-group';
 import { Textarea } from '@/components/shadcn/textarea';
-import type { Age } from '@/lib/admissions/age';
+import { classAgesText, hasAgeRange, type Age } from '@/lib/admissions/age';
 import { tickChoice, type AnswerValue, type FileAnswer } from '@/lib/admissions/answers';
 import { num, taka, txt, type Locale } from '@/lib/admissions/display';
 import { FILE_MISSING, NO_ROUTE, type FormField, type Transport } from '@/lib/admissions/form-config';
@@ -25,7 +25,7 @@ export type FieldProps = {
   onBlur: () => void;
   /** Class field: options that fit the child's age, and the age itself. */
   /** Class field: the classes that fit the age, those the answers so far rule out, and whether the chosen one has an unmet requirement. */
-  classFit?: { fits: string[]; age: Age | null; blocked?: string[]; unmet?: boolean };
+  classFit?: { fits: string[]; outOfAge?: string[]; age: Age | null; blocked?: string[]; unmet?: boolean };
   /** Date of birth: year range offered. */
   years?: number[];
   /** Transport stop questions: the routes the options belong to. */
@@ -437,12 +437,18 @@ export function DateSelect({ id, value, locale, years, invalid, onChange, onBlur
   );
 }
 
-/** Class choice as bordered radio cards, with the classes that fit the child's age marked. */
+/**
+ * Class choice as bordered radio cards, each with its age range; the classes that fit the child's age
+ * are marked and the others cannot be chosen (one already chosen stays, with the error below).
+ */
 function ClassChoice({ field, value, locale, fit, onChange, onBlur, invalid }: { field: FormField; value: string; locale: Locale; fit?: FieldProps['classFit']; onChange: (v: string) => void; onBlur: () => void; invalid: boolean }) {
   const t = useTranslations('preAdmission.chapter');
   const fits = fit?.fits ?? [];
   const blocked = fit?.blocked ?? [];
-  const mismatch = !!value && fits.length > 0 && !fits.includes(value);
+  const outOfAge = fit?.outOfAge ?? [];
+  // A class without an age range takes any age, with a note when other classes fit better.
+  const chosen = field.options.find((o) => o.value === value);
+  const mismatch = !!chosen && !hasAgeRange(chosen) && fits.length > 0;
   return (
     <>
       <RadioGroup
@@ -455,7 +461,8 @@ function ClassChoice({ field, value, locale, fit, onChange, onBlur, invalid }: {
       >
         {field.options.map((o, i) => {
           // A class the answers so far rule out cannot be chosen (one already chosen stays, with the message on the other question).
-          const ruledOut = blocked.includes(o.value) && value !== o.value;
+          const ruledOut = (blocked.includes(o.value) || outOfAge.includes(o.value)) && value !== o.value;
+          const ages = classAgesText(o, locale);
           const warn = blocked.includes(o.value) || (value === o.value && !!fit?.unmet);
           const notes = (o.requires ?? []).map((r) => txt(r.message, locale)).join(' · ');
           return (
@@ -465,12 +472,14 @@ function ClassChoice({ field, value, locale, fit, onChange, onBlur, invalid }: {
               'flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border bg-card px-3.5 py-2 text-[15px]',
               value === o.value && 'border-primary ring-1 ring-primary',
               invalid && !value && 'border-destructive',
-              ruledOut && 'cursor-not-allowed opacity-60',
+              // Greyed without opacity, so the age and requirement notes keep their contrast.
+              ruledOut && 'cursor-not-allowed bg-muted text-muted-foreground',
             )}
           >
             <RadioGroupItem id={i === 0 ? `f-${field.key}` : undefined} value={o.value} disabled={ruledOut} className="size-[18px] shadow-none" />
             <span className="flex flex-1 flex-col">
               {txt(o.label, locale)}
+              {ages && <span className={cn('text-[12.5px] leading-snug', value === o.value && outOfAge.includes(o.value) ? 'text-warning' : 'text-muted-foreground')}>{t('classAges', { ages })}</span>}
               {notes && <span className={cn('text-[12.5px] leading-snug', warn ? 'text-warning' : 'text-muted-foreground')}>{notes}</span>}
             </span>
             {fits.includes(o.value) && !blocked.includes(o.value) ? (

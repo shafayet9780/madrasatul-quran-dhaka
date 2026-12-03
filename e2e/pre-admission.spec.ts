@@ -38,7 +38,8 @@ async function fillChapter(page: Page) {
       if (!(await g.isVisible())) continue;
       const radios = g.getByRole('radio');
       if ((await radios.count()) > 0) {
-        if ((await g.locator('[role=radio][aria-checked=true]').count()) === 0) await radios.first().click();
+        // The first choice that can be taken (classes outside the child's age are disabled).
+        if ((await g.locator('[role=radio][aria-checked=true]').count()) === 0) await g.getByRole('radio', { disabled: false }).first().click();
         continue;
       }
       const boxes = g.getByRole('checkbox');

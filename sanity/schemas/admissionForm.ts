@@ -50,7 +50,13 @@ export const admissionOption = defineType({
     bi('label', 'Label', { required: true }),
     defineField({ name: 'value', title: 'Stored value', type: 'string', description: 'Short and stable, e.g. kg or daily.', validation: (Rule) => Rule.required() }),
     defineField({ name: 'code', title: 'Class code', type: 'string', fieldset: 'class', description: 'Used in the application ID, e.g. KG → KG-017.' }),
-    defineField({ name: 'ageMin', title: 'From age (years at session start)', type: 'number', fieldset: 'class', description: 'A child of this age fits.' }),
+    defineField({
+      name: 'ageMin',
+      title: 'From age (years at session start)',
+      type: 'number',
+      fieldset: 'class',
+      description: 'A child of this age fits. The online form refuses a child outside the range (the paper form only prints it; the office can still move a child). Leave both ages empty to take any age.',
+    }),
     defineField({
       name: 'ageMax',
       title: 'Up to age (years at session start, not included)',

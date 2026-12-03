@@ -99,7 +99,7 @@ const plainMobile = (canonical: string) => (/^8801\d{9}$/.test(canonical) ? cano
 export function exportValue(field: FormField, value: AnswerValue | undefined): string {
   if (value == null || value === '' || (Array.isArray(value) && value.length === 0)) return '';
   if (field.type === 'file' && value === FILE_MISSING) return 'জমা দেওয়া হয়নি, সঙ্গে আনবেন';
-  const option = (v: string) => txt(field.options.find((o) => o.value === v)?.label, 'bengali') || v;
+  const option = (v: string) => txt([...field.options, ...(field.closedOptions ?? [])].find((o) => o.value === v)?.label, 'bengali') || v;
   if (typeof value === 'object' && !Array.isArray(value)) return 'আছে';
   if (Array.isArray(value)) return value.map(option).join(', ');
   const s = String(value);

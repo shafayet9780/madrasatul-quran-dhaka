@@ -10,7 +10,8 @@ export type AnswerLabels = { yes: string; no: string; notGiven: string; fileAtta
 export function answerText(field: FormField, value: AnswerValue | undefined, locale: Locale, labels: AnswerLabels, transport?: Transport): string {
   if (value == null || value === '' || (Array.isArray(value) && value.length === 0)) return labels.notGiven;
   if (field.type === 'file' && value === FILE_MISSING) return labels.fileMissing;
-  const option = (v: string) => txt(field.options.find((o) => o.value === v)?.label, locale) || v;
+  // A class closed since (closedOptions) keeps its label: the office can move a child to one.
+  const option = (v: string) => txt([...field.options, ...(field.closedOptions ?? [])].find((o) => o.value === v)?.label, locale) || v;
   if (typeof value === 'object' && !Array.isArray(value)) return labels.fileAttached(value.type === 'application/pdf' ? 'PDF' : 'JPG');
   if (Array.isArray(value)) return value.map(option).join(', ');
   const s = String(value);

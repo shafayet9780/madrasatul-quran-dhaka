@@ -1,13 +1,13 @@
 // @vitest-environment node
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
-import { addNote, adminCycle, applicationCounts, applicationDetail, deleteUnpaid, listApplications, overview, logReceiptReprint, printReceipts, receiptApplications, receiptTargets, setEvaluationDay, setStatuses, transportAreas, transportCounts } from './admin';
+import { addNote, adminCycle, applicationCounts, applicationDetail, changeClass, deleteUnpaid, outOfAgeApplications, listApplications, overview, logReceiptReprint, printReceipts, receiptApplications, receiptTargets, setEvaluationDay, setStatuses, transportAreas, transportCounts } from './admin';
 import { cycleClasses, idClassCodes, syncCycle, type CycleState } from './cycle';
 import { createDraft, getByToken, saveDraft, submitDraft, type Application } from './drafts';
 import { acceptHeldPayment, confirmPayment, latestPayment, startPayment } from './payments';
 import { applicationEvents, applications } from './schema';
 import type { FormDocument } from './snapshot';
-import { sampleSnapshot } from './testing/fixtures';
+import { birthDateFor, sampleSnapshot } from './testing/fixtures';
 import { mockGateway, type MockGateway } from './testing/mock-gateway';
 import { startTestDb } from './testing/pg';
 import type { AdmissionsDb } from './db';
@@ -47,7 +47,7 @@ async function application(opts: { name: string; mobile: string; classValue?: st
     student_photo: file('student_photo'),
     student_name_bn: opts.name,
     student_name_en: 'Student',
-    date_of_birth: '2021-03-12',
+    date_of_birth: birthDateFor(opts.classValue ?? 'kg'),
     class_applied: opts.classValue ?? 'kg',
     birth_certificate: file('birth_certificate', 'application/pdf'),
     father_name: 'রফিক',
@@ -290,6 +290,27 @@ describe('admin queries', () => {
       ]),
     );
     expect(await transportAreas(cycle.cycleId, 'transport_stop', 'transport_area')).toEqual([{ area: 'বনানী', count: 1 }]);
+  });
+
+  it('moves a paid application to another class, keeping its ID, and lists it as outside the age range', async () => {
+    const a = await application({ name: 'আব্দুল্লাহ', mobile: '01712345678', pay: 'pay' });
+    const unpaid = await application({ name: 'উমর', mobile: '01912345678' });
+    await db.update(applications).set({ pdfKey: `admissions/${a.id}/old.pdf`, mirroredAt: new Date() }).where(eq(applications.id, a.id));
+    const now = (await adminCycle())!;
+    expect(await outOfAgeApplications(now)).toEqual([]);
+
+    expect(await changeClass(a.id, 'class_1')).toEqual({ ok: true, warnings: ['বয়স ৫ বছর ৯ মাস (১ জানুয়ারি ২০২৭-এ), এই শ্রেণির বয়স ৬ বছর'] });
+    const [row] = await db.select().from(applications).where(eq(applications.id, a.id));
+    expect(row).toMatchObject({ publicRef: a.publicRef, serial: a.serial, classValue: 'class_1', classCode: 'C1', pdfKey: null, mirroredAt: null });
+    expect(row.answers.class_applied).toBe('class_1');
+    const [event] = await db.select().from(applicationEvents).where(eq(applicationEvents.kind, 'class_changed'));
+    expect(event).toMatchObject({ applicationId: a.id, label: a.publicRef, actor: 'admin', detail: { from: 'কেজি', to: '১ম শ্রেণী' } });
+    expect(await outOfAgeApplications(now)).toEqual([{ id: a.id, publicRef: a.publicRef, name: 'আব্দুল্লাহ', classValue: 'class_1', warning: expect.stringContaining('এই শ্রেণির বয়স ৬ বছর') }]);
+
+    expect(await changeClass(a.id, 'class_1')).toEqual({ ok: false, reason: 'same' });
+    expect(await changeClass(a.id, 'nope')).toEqual({ ok: false, reason: 'unknown_class' });
+    expect(await changeClass(unpaid.id, 'class_1')).toEqual({ ok: false, reason: 'not_paid' });
+    expect(await changeClass(a.id, 'kg')).toEqual({ ok: true, warnings: [] });
   });
 
   it('keeps a class taken out of the form for filters and IDs while an application chose it', async () => {

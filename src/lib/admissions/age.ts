@@ -32,16 +32,32 @@ export function ageOn(dateOfBirth: string, on: string): Age | null {
   return { years: Math.floor(months / 12), months: months % 12 };
 }
 
-/**
- * Class options whose age range contains the age (whole years at session start). Options with no
- * range never match. Used for the "fits the child's age" hint, never to block an application.
- */
+export const hasAgeRange = (o: Pick<FormOption, 'ageMin' | 'ageMax'>) => o.ageMin != null || o.ageMax != null;
+
+/** Whether the age (whole years at session start) is inside the class's range; a class without one takes any age. */
+export function fitsAge(o: Pick<FormOption, 'ageMin' | 'ageMax'>, age: Age): boolean {
+  return (o.ageMin == null || age.years >= o.ageMin) && (o.ageMax == null || age.years < o.ageMax);
+}
+
+/** Class options whose age range contains the age. Options with no range never match ("fits the child's age" mark). */
 export function classesForAge(options: FormOption[], age: Age | null): string[] {
   if (!age) return [];
-  return options
-    .filter((o) => o.ageMin != null || o.ageMax != null)
-    .filter((o) => (o.ageMin == null || age.years >= o.ageMin) && (o.ageMax == null || age.years < o.ageMax))
-    .map((o) => o.value);
+  return options.filter((o) => hasAgeRange(o) && fitsAge(o, age)).map((o) => o.value);
+}
+
+/** Class options the age rules out (the online form refuses them); none until the date of birth is valid. */
+export function classesOutOfAge(options: FormOption[], age: Age | null): string[] {
+  if (!age) return [];
+  return options.filter((o) => !fitsAge(o, age)).map((o) => o.value);
+}
+
+/** The ages a class takes, in years: "৫", "১৩–১৪", "১৩+"; '' without a range. */
+export function classAgesText(o: Pick<FormOption, 'ageMin' | 'ageMax'>, locale: Locale): string {
+  if (!hasAgeRange(o)) return '';
+  if (o.ageMax == null) return `${num(o.ageMin!, locale)}+`;
+  const from = o.ageMin ?? 0;
+  const to = o.ageMax - 1;
+  return from >= to ? num(from, locale) : `${num(from, locale)}–${num(to, locale)}`;
 }
 
 /** "১ জানুয়ারি ২০২৭" / "1 January 2027": the day ages are counted on. */
