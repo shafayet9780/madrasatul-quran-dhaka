@@ -3,19 +3,22 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Download, FileText, Image as ImageIcon } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
-import { adminCycle, applicationDetail } from '@/lib/admissions/admin';
+import { adminCycle, applicationDetail, transportCounts } from '@/lib/admissions/admin';
+import { routeSeats } from '@/lib/admissions/cycle';
+import { stopText, transportSummary } from '@/lib/admissions/transport';
+import { transportQuestions } from '@/lib/admissions/transport-change';
 import { PAYMENT_STATUS_LABEL, evalReceiptRef, eventText, shortDate } from '@/lib/admissions/admin-labels';
 import { answerText } from '@/lib/admissions/answer-text';
 import { isMissingFile, isVisible, type FileAnswer } from '@/lib/admissions/answers';
 import { ageDateText, classAgesText, sessionAgeText } from '@/lib/admissions/age';
 import { ageWarning, movableClasses, officeClasses } from '@/lib/admissions/class-change';
 import { dateTime, longDate, taka, txt } from '@/lib/admissions/display';
-import { fieldWithRole } from '@/lib/admissions/form-config';
+import { NO_ROUTE, NO_ROUTE_LABEL, fieldWithRole } from '@/lib/admissions/form-config';
 import { formatMobile, toBengaliDigits as bn } from '@/lib/admissions/normalise';
 import { cn } from '@/lib/utils';
 import { PageTop } from '../../AdminShell';
 import { DeleteUnpaid } from '../ListControls';
-import { AcceptHeld, ClassForm, EvaluationSwitches, NoteForm, ResendEmail, StatusForm } from '../DetailControls';
+import { AcceptHeld, ClassForm, TransportForm, type StopGroup, EvaluationSwitches, NoteForm, ResendEmail, StatusForm } from '../DetailControls';
 import { Card, LAT, PageBody } from '../../ui';
 import { StatusBadge } from '../ui';
 import { isOwnKey } from '@/lib/admissions/files';
@@ -56,6 +59,22 @@ export default async function ApplicationPage({ params, searchParams }: Props) {
   const name = app.studentNameBn || 'নাম দেওয়া হয়নি';
   const age = sessionAgeText(app.dateOfBirth, snapshot.settings.session, 'bengali');
   const ageNote = age ? `${ageDateText(snapshot.settings.session, 'bengali')}-এ বয়স ${age}` : '';
+
+  // Transport: the current routes' stops (seats left per route), and the application's own stop when it is from an older route.
+  const tq = paid && cycle?.cycleId === app.cycleId ? transportQuestions(snapshot) : null;
+  let stopGroups: StopGroup[] = [];
+  if (tq && cycle) {
+    const [counts, seats] = await Promise.all([transportCounts(cycle.cycleId, tq.stop.key), routeSeats().catch(() => ({}))]);
+    const summary = transportSummary(cycle.snapshot.transport, counts, seats);
+    stopGroups = summary.routes.map((r) => ({
+      route: [`${txt(r.route.name, 'bengali')} রুট`, txt(r.vehicle?.name, 'bengali'), r.left != null && `আসন বাকি ${bn(Math.max(0, r.left))}`].filter(Boolean).join(' · '),
+      stops: r.stops.map((s) => ({ value: `${r.route.key}:${s.stop.key}`, label: txt(s.stop.name, 'bengali') })),
+    }));
+    const own = app.answers[tq.stop.key];
+    if (typeof own === 'string' && own !== NO_ROUTE && !stopGroups.some((g) => g.stops.some((s) => s.value === own))) {
+      stopGroups.push({ route: 'আগের স্টপ (এখন রুটে নেই)', stops: [{ value: own, label: stopText(snapshot.transport, own, 'bengali') ?? own }] });
+    }
+  }
 
   const sections = snapshot.sections
     .map((section) => ({
@@ -166,6 +185,19 @@ export default async function ApplicationPage({ params, searchParams }: Props) {
               <Card title="অবস্থা">
                 <StatusForm id={app.id} status={app.status} />
                 <p className="m-0 mt-2.5 text-[13px] text-muted-foreground">ধাপ: জমা, অ্যাসেসমেন্ট নির্ধারিত, অ্যাসেসমেন্ট হয়েছে, সিদ্ধান্ত, ERP-তে পাঠানো</p>
+              </Card>
+            )}
+            {tq && (
+              <Card title="পরিবহন">
+                <TransportForm
+                  id={app.id}
+                  interest={String(app.answers[tq.interest.key] ?? 'no')}
+                  stop={typeof app.answers[tq.stop.key] === 'string' ? (app.answers[tq.stop.key] as string) : ''}
+                  area={tq.area && typeof app.answers[tq.area.key] === 'string' ? (app.answers[tq.area.key] as string) : ''}
+                  routes={stopGroups}
+                  noRoute={txt(NO_ROUTE_LABEL, 'bengali')}
+                />
+                <p className="m-0 mt-2.5 text-[13px] text-muted-foreground">অভিভাবকের অনুরোধ বা স্কুলের সিদ্ধান্তে বদলানো যায়। শিট ও আবেদনপত্র PDF আপডেট হয়; রুটের হিসাব ওভারভিউতে মিলে যায়।</p>
               </Card>
             )}
             {paid && classChoices.length > 0 && (

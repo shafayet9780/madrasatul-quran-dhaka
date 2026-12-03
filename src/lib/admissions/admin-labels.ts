@@ -91,6 +91,8 @@ export function evalReceiptRef(session: string, no: number): string {
 export function eventText(kind: string, label: string, detail: Record<string, unknown> | null): string {
   const d = detail ?? {};
   switch (kind) {
+    case 'transport_changed':
+      return `পরিবহন বদলানো হয়েছে: ${String(d.from ?? '')} থেকে ${String(d.to ?? '')}`;
     case 'class_changed':
       return `শ্রেণি বদলানো হয়েছে: ${String(d.from ?? '')} থেকে ${String(d.to ?? '')}`;
     case 'status':

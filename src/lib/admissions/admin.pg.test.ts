@@ -1,13 +1,15 @@
 // @vitest-environment node
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
-import { addNote, adminCycle, applicationCounts, applicationDetail, changeClass, deleteUnpaid, outOfAgeApplications, listApplications, overview, logReceiptReprint, printReceipts, receiptApplications, receiptTargets, setEvaluationDay, setStatuses, transportAreas, transportCounts } from './admin';
+import { addNote, adminCycle, applicationCounts, applicationDetail, changeClass, changeTransport, deleteUnpaid, outOfAgeApplications, listApplications, overview, logReceiptReprint, printReceipts, receiptApplications, receiptTargets, setEvaluationDay, setStatuses, transportAreas, transportCounts } from './admin';
 import { cycleClasses, idClassCodes, syncCycle, type CycleState } from './cycle';
 import { createDraft, getByToken, saveDraft, submitDraft, type Application } from './drafts';
 import { acceptHeldPayment, confirmPayment, latestPayment, startPayment } from './payments';
 import { applicationEvents, applications } from './schema';
 import type { FormDocument } from './snapshot';
 import { birthDateFor, sampleSnapshot } from './testing/fixtures';
+import { liveFeeDocument } from './testing/live-form';
+import { TRANSPORT_FIELDS, TRANSPORT_GROUP } from './updates-2027';
 import { mockGateway, type MockGateway } from './testing/mock-gateway';
 import { startTestDb } from './testing/pg';
 import type { AdmissionsDb } from './db';
@@ -311,6 +313,32 @@ describe('admin queries', () => {
     expect(await changeClass(a.id, 'nope')).toEqual({ ok: false, reason: 'unknown_class' });
     expect(await changeClass(unpaid.id, 'class_1')).toEqual({ ok: false, reason: 'not_paid' });
     expect(await changeClass(a.id, 'kg')).toEqual({ ok: true, warnings: [] });
+  });
+
+  it('changes a paid application’s transport, to a stop added after its form version too', async () => {
+    const a = await application({ name: 'আব্দুল্লাহ', mobile: '01712345678', pay: 'pay' });
+    expect(await changeTransport(a.id, { interest: 'no' })).toEqual({ ok: false, reason: 'no_transport' });
+    // A version with the transport questions, then the application answered on it ("not on a route").
+    const next = structuredClone(formDoc);
+    const last = next.sections!.at(-1)!;
+    last.groups = [...(last.groups ?? []), structuredClone(TRANSPORT_GROUP)] as never;
+    last.fields = [...(last.fields ?? []), ...structuredClone(TRANSPORT_FIELDS)] as never;
+    const v2 = (await syncCycle({ ...next, fees: liveFeeDocument(), _rev: 'r2' } as never))!;
+    expect(v2.version).toBe(2);
+    await db.execute(sql`UPDATE applications SET snapshot_version = 2, pdf_key = 'old.pdf', mirrored_at = now(), answers = answers || ${JSON.stringify({ transport_interest: 'yes', transport_stop: 'none', transport_area: 'বনানী' })}::jsonb WHERE id = ${a.id}`);
+    const stop = v2.snapshot.transport!.routes[0];
+    const value = `${stop.key}:${stop.stops[1].key}`;
+
+    expect(await changeTransport(a.id, { interest: 'yes', stop: 'nowhere:x' })).toEqual({ ok: false, reason: 'invalid' });
+    expect(await changeTransport(a.id, { interest: 'yes', stop: value })).toEqual({ ok: true, warnings: [] });
+    const [row] = await db.select().from(applications).where(eq(applications.id, a.id));
+    expect(row).toMatchObject({ publicRef: a.publicRef, pdfKey: null, mirroredAt: null });
+    expect(row.answers).toMatchObject({ transport_interest: 'yes', transport_stop: value });
+    expect(row.answers.transport_area).toBeUndefined();
+    const [event] = await db.select().from(applicationEvents).where(eq(applicationEvents.kind, 'transport_changed'));
+    expect(event).toMatchObject({ label: a.publicRef, actor: 'admin', detail: { from: 'আমার এলাকা কোনো রুটে নেই: বনানী', to: expect.stringContaining(stop.stops[1].name.bengali) } });
+    expect(await changeTransport(a.id, { interest: 'yes', stop: value })).toEqual({ ok: false, reason: 'same' });
+    expect(await changeTransport(a.id, { interest: 'no' })).toEqual({ ok: true, warnings: [] });
   });
 
   it('keeps a class taken out of the form for filters and IDs while an application chose it', async () => {
