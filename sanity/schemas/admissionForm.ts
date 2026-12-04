@@ -149,7 +149,8 @@ export const admissionField = defineType({
       title: 'Age grace (months)',
       type: 'number',
       description: 'A child this many months younger than a class’s “From age” may still apply. With 3, class 4 (from 10) takes a child of 9 years 9 months. Empty or 0: the from age is strict.',
-      hidden: ({ parent }) => parent?.role !== 'classApplied',
+      // Kept visible while it holds a value, so one left on a field whose role changed can be cleared.
+      hidden: ({ parent }) => parent?.role !== 'classApplied' && parent?.ageGraceMonths == null,
       validation: (Rule) => Rule.integer().min(0).max(11),
     }),
     bi('placeholder', 'Placeholder'),
