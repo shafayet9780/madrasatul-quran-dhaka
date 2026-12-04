@@ -30,9 +30,12 @@ describe('office class change', () => {
     expect(answerText(closed, 'kg', 'bengali', labels)).toBe('কেজি');
   });
 
-  it('warns when the child is outside the new class’s age range', () => {
+  it('warns when the child is too young for the new class', () => {
     expect(ageWarning(option('kg'), '2021-03-12', '2027')).toBeNull();
-    expect(ageWarning(option('class_1'), '2021-03-12', '2027')).toBe('বয়স ৫ বছর ৯ মাস (১ জানুয়ারি ২০২৭-এ), এই শ্রেণির বয়স ৬ বছর');
+    expect(ageWarning(option('nursery'), '2021-03-12', '2027')).toBeNull();
+    expect(ageWarning(option('class_1'), '2021-03-12', '2027')).toBe('বয়স ৫ বছর ৯ মাস (১ জানুয়ারি ২০২৭-এ), এই শ্রেণির জন্য বয়স অন্তত ৬ বছর');
+    expect(ageWarning(option('class_1'), '2021-03-12', '2027', 3)).toBeNull();
+    expect(ageWarning(option('class_1'), '2021-04-12', '2027', 3)).toBe('বয়স ৫ বছর ৮ মাস (১ জানুয়ারি ২০২৭-এ), এই শ্রেণির জন্য বয়স অন্তত ৫ বছর ৯ মাস');
     expect(ageWarning(option('class_1'), null, '2027')).toBeNull();
     expect(ageWarning(undefined, '2021-03-12', '2027')).toBeNull();
   });
@@ -40,7 +43,7 @@ describe('office class change', () => {
   it('lists the age range and the new class’s unanswered questions, never refusing the move', () => {
     const answers = { student_name_bn: 'আব্দুল্লাহ', date_of_birth: '2021-03-12', class_applied: 'class_1' };
     const warnings = classWarnings(snap, answers, option('class_1'), '2021-03-12', '2027');
-    expect(warnings[0]).toContain('এই শ্রেণির বয়স ৬ বছর');
+    expect(warnings[0]).toContain('এই শ্রেণির জন্য বয়স অন্তত ৬ বছর');
     expect(warnings.at(-1)).toMatch(/^এই শ্রেণির যে প্রশ্নের উত্তর নেই: /);
     expect(warnings.at(-1)).not.toContain('যে শ্রেণীতে ভর্তি হতে চান');
   });

@@ -104,6 +104,19 @@ describe('class requirements', () => {
     expect(one({ field: 'arabic', values: ['nahw'] })).toContain('add the message');
   });
 
+  it('checks the age grace: class question only, whole months 0 to 11', () => {
+    const grace = (value: number, role = 'classApplied') => {
+      const s = sections();
+      s[0].fields!.find((f) => f.role === role)!.ageGraceMonths = value;
+      return checkFormConfig(s).join(' ');
+    };
+    expect(grace(0)).toBe('');
+    expect(grace(3)).toBe('');
+    expect(grace(11)).toBe('');
+    expect(grace(3, 'dateOfBirth')).toContain('the age grace works on the class question only');
+    for (const bad of [-1, 2.5, 12]) expect(grace(bad)).toContain('the age grace must be whole months, 0 to 11');
+  });
+
   it('allows requirements on the class question only', () => {
     const s = sections();
     s[1].fields!.find((f) => f.key === 'father_occupation')!.options![0].requires = [{ field: 'father_smoking', values: ['no'], message }];

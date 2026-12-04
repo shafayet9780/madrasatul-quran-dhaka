@@ -7,7 +7,7 @@ import { ChevronRight, CircleAlert } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/shadcn/button';
 import { saveAnswers } from '@/app/[locale]/pre-admission/actions';
-import { ageDateText, ageOn, classAgesText, classesForAge, classesOutOfAge, sessionStart } from '@/lib/admissions/age';
+import { ageDateText, ageOn, classesForAge, classesOutOfAge, sessionStart, youngestAgeText } from '@/lib/admissions/age';
 import { blockedClasses, checkField, checkSection, classAgeMismatch, classRequirementErrors, isVisible, type AnswerError, type Answers, type AnswerValue } from '@/lib/admissions/answers';
 import { num, txt, type Locale } from '@/lib/admissions/display';
 import type { FormField, FormSection, Transport } from '@/lib/admissions/form-config';
@@ -189,7 +189,7 @@ export function ChapterForm({ locale, applicationId, session, section, otherFiel
       const b = broken.get(f.key)!;
       return t('chapter.errors.class_requirement', { class: txt(b.className, locale), message: txt(b.message, locale) });
     }
-    if (e === 'class_age' && outOfAge) return t('chapter.errors.class_age', { class: txt(outOfAge.option.label, locale), ages: classAgesText(outOfAge.option, locale), date: ageDateText(session, locale) });
+    if (e === 'class_age' && outOfAge) return t('chapter.errors.class_age', { class: txt(outOfAge.option.label, locale), age: youngestAgeText(outOfAge.option, outOfAge.field.ageGraceMonths, locale), date: ageDateText(session, locale) });
     if (e === 'class_closed') return t('chapter.errors.class_closed', { class: txt(f.closedOptions?.find((o) => o.value === answers[f.key])?.label, locale) });
     if (e === 'required' && f.type === 'file') return t('chapter.errors.required');
     return t(`chapter.errors.${e}`);
@@ -311,7 +311,7 @@ export function ChapterForm({ locale, applicationId, session, section, otherFiel
                                 setTouched((s) => (s.has(f.key) ? s : new Set(s).add(f.key)));
                                 void flush();
                               }}
-                              classFit={f.role === 'classApplied' ? { fits: classesForAge(f.options, age), outOfAge: classesOutOfAge(f.options, age), age, blocked: blockedClasses(all, answers), unmet: broken.size > 0 } : undefined}
+                              classFit={f.role === 'classApplied' ? { fits: classesForAge(f.options, age), outOfAge: classesOutOfAge(f.options, age, f.ageGraceMonths), age, blocked: blockedClasses(all, answers), unmet: broken.size > 0 } : undefined}
                               years={f.role === 'dateOfBirth' ? dobYears : undefined}
                               transport={f.type === 'transportStop' ? transport : undefined}
                             />

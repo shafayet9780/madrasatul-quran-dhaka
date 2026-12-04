@@ -1,4 +1,4 @@
-import { fitsAge, parseIsoDate, sessionAge, type Age } from './age';
+import { allowedAge, parseIsoDate, sessionAge, type Age } from './age';
 import { FILE_MISSING, START_ROLES, allFields, startQuestions, type FormField, type FormOption, type FormSection, type FormSnapshot } from './form-config';
 import { normaliseEmail, normaliseMobile, toAsciiDigits } from './normalise';
 
@@ -178,16 +178,17 @@ export function blockedClasses(fields: FormField[], answers: Answers): string[] 
 }
 
 /**
- * The chosen class when the child's age on 1 January of the session is outside its age range: the
- * online form refuses it (the office can still move a child, see the admin's class change). Null
- * while the date of birth is missing or invalid, or the class has no range.
+ * The chosen class when the child on 1 January of the session is younger than its "from age" less
+ * the class question's grace months: the online form refuses it (an older child may apply; the
+ * office can still move a child, see the admin's class change). Null while the date of birth is
+ * missing or invalid, or the class has no "from age".
  */
 export function classAgeMismatch(fields: FormField[], answers: Answers, session: string): { field: FormField; option: FormOption; age: Age } | null {
   const classField = fields.find((f) => f.role === 'classApplied');
   const dobField = fields.find((f) => f.role === 'dateOfBirth');
   const option = classField?.options.find((o) => o.value === answers[classField.key]);
   const age = dobField ? sessionAge(answers[dobField.key], session) : null;
-  return classField && option && age && !fitsAge(option, age) ? { field: classField, option, age } : null;
+  return classField && option && age && !allowedAge(option, age, classField.ageGraceMonths) ? { field: classField, option, age } : null;
 }
 
 export type SectionCheck = { errors: Record<string, AnswerError>; values: Answers; required: number; answered: number };
