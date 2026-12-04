@@ -160,6 +160,14 @@ describe('class age range', () => {
     expect(checkAll(snap, old).errors).toEqual({ class_applied: 'class_age' });
   });
 
+  it('lets an older child apply, and a younger one within the class question’s grace', () => {
+    expect(checkAll(snap, { ...complete, class_applied: 'nursery' }).errors).toEqual({});
+    const graced = fields.map((f) => (f.role === 'classApplied' ? { ...f, ageGraceMonths: 3 } : f));
+    // 5 years 9 months: class 1 (from 6) with 3 months' grace.
+    expect(classAgeMismatch(graced, { ...complete, class_applied: 'class_1' }, '2027')).toBeNull();
+    expect(classAgeMismatch(graced, { ...complete, class_applied: 'class_1', date_of_birth: '2021-04-12' }, '2027')).toMatchObject({ option: { value: 'class_1' } });
+  });
+
   it('applies to special-consideration classes too', () => {
     expect(checkAll(snap, { ...complete, class_applied: 'class_4' }).errors).toEqual({ class_applied: 'class_age' });
   });
