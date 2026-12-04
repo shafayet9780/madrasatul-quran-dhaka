@@ -4,7 +4,7 @@ import { STATUS_LABEL, type ApplicationStatus } from './admin-labels';
 import { txt } from './display';
 import { FILE_MISSING, NO_ROUTE, NO_ROUTE_LABEL, allFields, type FormField, type FormSnapshot, type Role } from './form-config';
 import { normaliseMobile, toAsciiDigits } from './normalise';
-import { findStop } from './transport';
+import { findStop, transportAcrossVersions } from './transport';
 
 // One row per paid application for the Excel export and the Google Sheet copy (ERP-ready: one
 // column per form field, ASCII digits, ISO dates, mobiles as 01XXXXXXXXX). The columns come from
@@ -62,7 +62,7 @@ const TRANSPORT_HEADER = ['পরিবহন: রুট', 'পরিবহন: 
 const fieldColumns = (snapshot: FormSnapshot) => allFields(snapshot).filter((f) => !(f.role && FIXED_ROLES.includes(f.role)));
 
 type Column = { field: FormField; section: string };
-export type ExportForm = { columns: Column[]; versions: Map<number, FormSnapshot>; latest: FormSnapshot };
+export type ExportForm = { columns: Column[]; versions: Map<number, FormSnapshot>; latest: FormSnapshot; transport?: FormSnapshot['transport'] };
 
 /**
  * The columns of the latest version in its order; a field only older versions have goes right
@@ -82,7 +82,8 @@ export function exportForm(versions: Map<number, FormSnapshot>): ExportForm {
       else columns.splice(at++, 0, { field, section: sectionOf.get(field.key) ?? '' });
     }
   }
-  return { columns, versions, latest };
+  // Every version's routes: a stop the office chose that the guardian's version did not have.
+  return { columns, versions, latest, transport: transportAcrossVersions(newestFirst) };
 }
 
 /** "2026-10-07 14:05" in Dhaka time. */
@@ -99,7 +100,7 @@ const plainMobile = (canonical: string) => (/^8801\d{9}$/.test(canonical) ? cano
 export function exportValue(field: FormField, value: AnswerValue | undefined): string {
   if (value == null || value === '' || (Array.isArray(value) && value.length === 0)) return '';
   if (field.type === 'file' && value === FILE_MISSING) return 'জমা দেওয়া হয়নি, সঙ্গে আনবেন';
-  const option = (v: string) => txt(field.options.find((o) => o.value === v)?.label, 'bengali') || v;
+  const option = (v: string) => txt([...field.options, ...(field.closedOptions ?? [])].find((o) => o.value === v)?.label, 'bengali') || v;
   if (typeof value === 'object' && !Array.isArray(value)) return 'আছে';
   if (Array.isArray(value)) return value.map(option).join(', ');
   const s = String(value);
@@ -113,10 +114,10 @@ export function exportValue(field: FormField, value: AnswerValue | undefined): s
 }
 
 /** Route, vehicle, stop and monthly charge, read against the routes frozen with the answer's version. */
-function transportValues(snapshot: FormSnapshot, value: AnswerValue | undefined): string[] {
+function transportValues(snapshot: FormSnapshot, value: AnswerValue | undefined, later?: FormSnapshot['transport']): string[] {
   if (value == null || value === '') return ['', '', '', ''];
   if (value === NO_ROUTE) return [NO_ROUTE_LABEL.bengali, '', '', ''];
-  const chosen = findStop(snapshot.transport, value);
+  const chosen = findStop(snapshot.transport, value) ?? findStop(later, value);
   if (!chosen) return [String(value), '', '', ''];
   const monthly = chosen.vehicle?.monthly;
   return [txt(chosen.route.name, 'bengali'), txt(chosen.vehicle?.name, 'bengali') || chosen.route.vehicle, txt(chosen.stop.name, 'bengali'), monthly == null ? '' : String(monthly)];
@@ -166,7 +167,7 @@ export function exportRow(form: ExportForm, app: ExportApplication, payment: Exp
       const mine = ownFields.get(column.key);
       const field = mine?.type === column.type ? mine : column;
       const value = app.answers[field.key];
-      return field.type === 'transportStop' ? transportValues(own, value) : [exportValue(field, value)];
+      return field.type === 'transportStop' ? transportValues(own, value, form.transport) : [exportValue(field, value)];
     }),
   ];
 }

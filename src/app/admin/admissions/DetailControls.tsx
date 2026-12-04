@@ -8,7 +8,7 @@ import { Switch } from '@/components/shadcn/switch';
 import { Textarea } from '@/components/shadcn/textarea';
 import { OFFICE_STATUSES, STATUS_LABEL, type ApplicationStatus } from '@/lib/admissions/admin-labels';
 import { cn } from '@/lib/utils';
-import { acceptHeldAction, addNoteAction, changeStatusAction, evaluationDayAction, resendEmailAction, testPassAction } from './actions';
+import { acceptHeldAction, addNoteAction, changeClassAction, changeTransportAction, changeStatusAction, evaluationDayAction, resendEmailAction, testPassAction } from './actions';
 
 type Result = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -55,6 +55,74 @@ export function StatusForm({ id, status }: { id: string; status: ApplicationStat
       </div>
       {line}
     </>
+  );
+}
+
+export type ClassChoice = { value: string; label: string };
+
+/** The office's class change (its recommendation): the ID stays; what the new class needs comes back as warnings. */
+export function ClassForm({ id, value: current, label, classes }: { id: string; value: string; label: string; classes: ClassChoice[] }) {
+  const [value, setValue] = useState(current);
+  const { pending, run, line } = useAction();
+  return (
+    <>
+      <div className="flex gap-2">
+        <select aria-label="শ্রেণি" value={value} onChange={(e) => setValue(e.target.value)} className="h-9 min-w-0 flex-1 rounded-lg border bg-white px-2 text-sm">
+          {!classes.some((c) => c.value === current) && <option value={current}>{label || current || 'বাছাই করা হয়নি'}</option>}
+          {classes.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+        <Button className="h-9" disabled={pending || value === current} onClick={() => run(() => changeClassAction(id, value))}>
+          বদলান
+        </Button>
+      </div>
+      {line}
+    </>
+  );
+}
+
+export type StopGroup = { route: string; stops: { value: string; label: string }[] };
+
+/** The office's transport change: interest, then a stop of the routes or "not on a route" with the area. */
+export function TransportForm({ id, interest: interest0, stop: stop0, area: area0, routes, noRoute }: { id: string; interest: string; stop: string; area: string; routes: StopGroup[]; noRoute: string }) {
+  const [interest, setInterest] = useState(interest0 === 'yes' ? 'yes' : 'no');
+  const [stop, setStop] = useState(stop0);
+  const [area, setArea] = useState(area0);
+  const { pending, run, line } = useAction();
+  const changed = interest !== (interest0 === 'yes' ? 'yes' : 'no') || (interest === 'yes' && (stop !== stop0 || (stop === 'none' && area.trim() !== area0.trim())));
+  const ready = interest === 'no' || (!!stop && (stop !== 'none' || !!area.trim()));
+  return (
+    <div className="flex flex-col gap-2">
+      <select aria-label="পরিবহন চায়?" value={interest} onChange={(e) => setInterest(e.target.value)} className="h-9 min-w-0 rounded-lg border bg-white px-2 text-sm">
+        <option value="yes">পরিবহন চায়</option>
+        <option value="no">পরিবহন চায় না</option>
+      </select>
+      {interest === 'yes' && (
+        <select aria-label="স্টপ" value={stop} onChange={(e) => setStop(e.target.value)} className="h-9 min-w-0 rounded-lg border bg-white px-2 text-sm">
+          <option value="">স্টপ বাছাই করুন</option>
+          {routes.map((r) => (
+            <optgroup key={r.route} label={r.route}>
+              {r.stops.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+          <option value="none">{noRoute}</option>
+        </select>
+      )}
+      {interest === 'yes' && stop === 'none' && (
+        <input aria-label="এলাকার নাম" value={area} onChange={(e) => setArea(e.target.value)} placeholder="এলাকার নাম" maxLength={200} className="h-9 min-w-0 rounded-lg border bg-white px-2 text-sm" />
+      )}
+      <Button className="h-9 self-start" disabled={pending || !changed || !ready} onClick={() => run(() => changeTransportAction(id, interest, interest === 'yes' ? stop : '', interest === 'yes' && stop === 'none' ? area : ''))}>
+        পরিবহন বদলান
+      </Button>
+      {line}
+    </div>
   );
 }
 

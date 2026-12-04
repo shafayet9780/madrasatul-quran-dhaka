@@ -1,6 +1,7 @@
 import { SCHOOL_NAME } from '@/lib/site/school-name';
+import { ageDateText, classAgesText, hasAgeRange } from './age';
 import { num, taka, txt } from './display';
-import { CHOICE_TYPES, NO_ROUTE, allFields, type FormField, type FormSection, type FormSnapshot } from './form-config';
+import { CHOICE_TYPES, NO_ROUTE, allFields, type FormField, type FormOption, type FormSection, type FormSnapshot } from './form-config';
 
 // The printable offline form (docs/pre-admission-mockups/Off1–Off6), generated from the same form
 // version as the online one. Pages 1 to 4 (the chapters, pledges, signatures and office checks) are
@@ -145,11 +146,18 @@ function answer(f: FormField, snapshot: FormSnapshot, dependents: FormField[], s
     }
     case 'select':
     case 'radio':
-      // A class's requirements are printed beside it ("শুধু মেয়েদের জন্য; …").
-      return options(
-        f.options.map((o) => `${esc(txt(o.label, 'bengali'))}${o.requires?.length ? ` <span class="hint">(${esc(o.requires.map((r) => txt(r.message, 'bengali')).join('; '))})</span>` : ''}`),
-        'o',
+    {
+      // A class's age range and requirements are printed beside it ("বয়স ৫ বছর; শুধু মেয়েদের জন্য").
+      // The paper form only shows the ages: the office decides on a paper application.
+      const hints = (o: FormOption) => [hasAgeRange(o) ? `বয়স ${classAgesText(o, 'bengali')} বছর` : '', ...(o.requires ?? []).map((r) => txt(r.message, 'bengali'))].filter(Boolean);
+      const ageNote = f.role === 'classApplied' && f.options.some((o) => hints(o).length) ? `<div class="hint">বয়স ধরা হয় ${esc(ageDateText(snapshot.settings.session, 'bengali'))} তারিখে।</div>` : '';
+      return (
+        options(
+          f.options.map((o) => `${esc(txt(o.label, 'bengali'))}${hints(o).length ? ` <span class="hint">(${esc(hints(o).join('; '))})</span>` : ''}`),
+          'o',
+        ) + ageNote
       );
+    }
     case 'checkbox':
       return options(
         f.options.map(

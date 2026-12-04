@@ -59,7 +59,7 @@ Bilingual throughout (`bengali` / `english` locales); Bengali numerals in Bengal
 ## Sanity changes (`preAdmissionForm`)
 
 - **Field role** (optional, per field): `studentNameBn`, `studentNameEn`, `dateOfBirth`, `classApplied`, `studentPhoto`, `birthCertificate`, `fatherName`, `motherName`, `primaryMobile`, `secondaryMobile`, `email`, `address`. Validation blocks publishing unless each required role (student name, DOB, class, primary mobile, email, student photo) is assigned exactly once. Roles drive the PDF, admin list/search, ID, duplicate guard, SSLCommerz customer fields and the email. Everything else is stored as-is.
-- **Class options**: add short `code` (e.g. `KG`) and optional age range.
+- **Class options**: add short `code` (e.g. `KG`) and optional age range (whole years on 1 January of the session). Since 2026-12-03 the range is a **hard rule on the online form**: classes outside the child's age cannot be chosen and submit is refused (`classAgeMismatch`, `answers.ts`), special-consideration classes included; a class without a range takes any age. The paper form only prints each class's ages.
 - **Cycle settings**: session label (2027), application fee (৳500), evaluation fee text/amount, opens-at / closes-at (deadline), WhatsApp group link, PDF instructions ("print this application and bring it, original birth certificate…"), fee/refund note, confirmation text.
 - **Field groups**: within a section, fields can be grouped under a heading (rendered as a labelled group on the page); optional "pair" hint puts two fields side by side on desktop.
 - **Conditional show/hide** (optional per field: "show when field X = value") — e.g. transport area only if transport matters.
@@ -106,10 +106,10 @@ Transactional provider (Resend or similar; needs a verified sending domain). One
 
 - **Sidebar:** module switcher ভর্তি | জরিপ at the top; under ভর্তি: cycle card (প্রি-অ্যাডমিশন ২০২৭ · status), Overview, Applications, Fee pending, Evaluation day (QR), Setup → Form & fees (Studio). The existing survey nav moves under জরিপ unchanged. Phone: the same switch in the top bar.
 
-- **Overview** — paid per class, unpaid count, daily trend, "how did you hear", eval fees collected.
+- **Overview** — paid per class, unpaid count, daily trend, "how did you hear", eval fees collected, and the paid applications whose child is outside their class's age range (by the current form's ranges).
 - **Applications** — table (ID, child, class, guardian mobile, status, paid date, eval fee), filters (class, status, date), search (ID, name, mobile), bulk status change.
 - **Unpaid** — separate list with phone numbers for follow-up; manual delete (with confirmation; removes data and documents).
-- **Detail** — all answers rendered from the snapshot, photo + birth-certificate viewer, payment record, status control, eval-fee received, attended, internal notes, activity log, **download application PDF**.
+- **Detail** — all answers rendered from the snapshot, photo + birth-certificate viewer, payment record, status control, **class change** (the school's recommendation: the ID stays, the class columns, Sheet row and PDF follow the new class; age range, requirements and the new class's unanswered questions come back as warnings, never refusals; `class-change.ts`), **transport change** (interest, any stop of the current routes, a stop added after the guardian applied included, or "not on a route" with the area; Sheet row and PDF follow, a full route is a warning; `transport-change.ts`, stop names resolved by `withOfficeStops`), eval-fee received, attended, internal notes, activity log, **download application PDF**.
 - **Bulk PDF** — download the application PDFs of selected rows (e.g. one class's evaluation batch).
 - **QR scan** on evaluation day — the PDF's QR opens the detail page to mark attendance and fee.
 - **Export** — Excel (exceljs) with one column per Sanity field (labels from the snapshot) + role columns + status/payment; ERP mapping is applied on import.

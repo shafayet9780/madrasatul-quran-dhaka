@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import QRCode from 'qrcode';
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
+import { withOfficeStops } from './cycle';
 import { getAdmissionsDb } from './db';
 import type { Application } from './drafts';
 import type { FileAnswer } from './answers';
@@ -83,7 +84,8 @@ export async function schoolInfo() {
 const svgQr = (text: string, size: number) => QRCode.toString(text, { type: 'svg', margin: 0, width: size, errorCorrectionLevel: 'M' });
 
 /** Everything the template needs, gathered from the database, the private store and Sanity. */
-export async function pdfData(app: Application, snapshot: FormSnapshot, origin: string, store = blobStore()): Promise<PdfData> {
+export async function pdfData(app: Application, answered: FormSnapshot, origin: string, store = blobStore()): Promise<PdfData> {
+  const snapshot = await withOfficeStops(app, answered);
   const payment = await latestPayment(app.id);
   const photos: Record<string, string> = {};
   for (const f of snapshot.sections.flatMap((s) => s.fields)) {
@@ -156,16 +158,28 @@ export function pdfFileName(app: Pick<Application, 'publicRef' | 'paidAt'>): str
 /**
  * The stored PDF of a paid application, made on first use. Two simultaneous first requests may
  * both render; the second write replaces the first with an identical file. A PDF stored under an
- * older file name (an earlier layout) is made again.
+ * older file name (an earlier layout) is made again. An application the office moved to another
+ * class (its ID no longer starts with the class code) keeps its PDF in a folder of the class, so a
+ * render of the old class still running at the change never overwrites the new class's file.
  */
 export async function ensureApplicationPdf(app: Application, snapshot: FormSnapshot, origin: string, store = blobStore()): Promise<{ key: string; bytes?: Uint8Array }> {
   if (!app.publicRef) throw new Error('The application is not paid yet');
-  const key = `admissions/${app.id}/${pdfFileName(app)}`;
+  const moved = app.classCode && !app.publicRef.startsWith(`${app.classCode}-`) ? `${app.classCode}/` : '';
+  const key = `admissions/${app.id}/${moved}${pdfFileName(app)}`;
   const stored = app.pdfKey === key ? await readStoredPdf(key, store) : null;
   if (stored) return { key, bytes: stored };
   const bytes = await renderPdf(await pdfData(app, snapshot, origin, store));
   await store.put(key, bytes, 'application/pdf', { overwrite: true });
-  await getAdmissionsDb().update(applications).set({ pdfKey: key, updatedAt: new Date() }).where(eq(applications.id, app.id));
+  // Only while the answers are the ones rendered. An office change (class, transport) meanwhile may have
+  // let a fresh render store first; this stale file then replaced it, so pdfKey is cleared and the next
+  // download renders again.
+  const db = getAdmissionsDb();
+  const [current] = await db
+    .update(applications)
+    .set({ pdfKey: key, updatedAt: new Date() })
+    .where(and(eq(applications.id, app.id), sql`${applications.answers} = ${JSON.stringify(app.answers)}::jsonb`))
+    .returning({ id: applications.id });
+  if (!current) await db.update(applications).set({ pdfKey: null }).where(and(eq(applications.id, app.id), eq(applications.pdfKey, key)));
   if (app.pdfKey && app.pdfKey !== key) await store.del(app.pdfKey).catch(() => {});
   return { key, bytes };
 }

@@ -35,7 +35,7 @@ export default async function ReviewPage({ params }: Props) {
   const chapters = guardianSections(snapshot, app.answers);
   const pledge = pledgeStatus(snapshot, app);
   const incomplete = [
-    ...chapters.filter((s) => chapterStatus(s, app.answers, allFields(snapshot)).status !== 'done').map((s) => ({ key: s.key, title: txt(s.title, locale), href: flowPath(locale, `/form/${s.key}`) })),
+    ...chapters.filter((s) => chapterStatus(s, app.answers, allFields(snapshot), snapshot.settings.session).status !== 'done').map((s) => ({ key: s.key, title: txt(s.title, locale), href: flowPath(locale, `/form/${s.key}`) })),
     ...(pledge && pledge !== 'done' ? [{ key: 'pledge', title: t('pledge.title'), href: flowPath(locale, '/pledge') }] : []),
   ];
   const others = incomplete.length ? 0 : await countOtherApplications(app).catch(() => 0);

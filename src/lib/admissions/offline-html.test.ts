@@ -17,6 +17,11 @@ const data: OfflineData = {
 describe('offline form (HTML)', () => {
   const html = offlineFormHtml(data);
 
+  it('prints each class with its age range and the day ages are counted on', () => {
+    expect(html).toMatch(/<span class="hint">\(বয়স [০-৯]+(–[০-৯]+)? বছর/);
+    expect(html).toContain('<div class="hint">বয়স ধরা হয় ১ জানুয়ারি ২০২৭ তারিখে।</div>');
+  });
+
   it('runs the chapters on from page 1 and closes with the pledges kept together, without the rules', () => {
     expect(html).not.toContain('class="page-break"');
     expect(html.match(/<section class="chapter first">/g)).toHaveLength(1);
@@ -92,7 +97,7 @@ describe('offline form (HTML)', () => {
       { field: 'student_gender', values: ['female'], message: { bengali: 'শুধু মেয়েদের জন্য' } },
       { field: 'arabic_level', values: ['knows_nahw_sarf'], message: { bengali: 'নাহু-সরফ জানা আবশ্যক' } },
     ];
-    expect(offlineFormHtml({ ...data, snapshot: withRules })).toContain('<span class="hint">(শুধু মেয়েদের জন্য; নাহু-সরফ জানা আবশ্যক)</span>');
+    expect(offlineFormHtml({ ...data, snapshot: withRules })).toMatch(/<span class="hint">\(বয়স [০-৯–]+ বছর; শুধু মেয়েদের জন্য; নাহু-সরফ জানা আবশ্যক\)<\/span>/);
   });
 
   it('lists every route with its stops and charge, and asks for the area of a guardian off the routes', () => {

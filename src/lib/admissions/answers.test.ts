@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockedClasses, chapterStatus, checkAll, checkField, checkSection, classRequirementErrors, isVisible, sanitizeDraft, type Answers } from './answers';
+import { blockedClasses, chapterStatus, checkAll, checkField, checkSection, classAgeMismatch, classRequirementErrors, isVisible, sanitizeDraft, type Answers } from './answers';
 import { allFields } from './form-config';
 import { sampleSnapshot } from './testing/fixtures';
 
@@ -135,7 +135,7 @@ describe('class requirements', () => {
 
   it('blocks submitting and keeps the chapter open', () => {
     const s = withRules();
-    const answers = { ...complete, class_applied: 'class_4', gender: 'female', arabic: 'beginner' };
+    const answers = { ...complete, date_of_birth: '2017-03-12', class_applied: 'class_4', gender: 'female', arabic: 'beginner' };
     expect(checkAll(s, answers).errors).toEqual({ arabic: 'class_requirement' });
     expect(chapterStatus(s.sections[0], answers, allFields(s)).status).toBe('in_progress');
     expect(checkAll(s, { ...answers, arabic: 'nahw' }).errors).toEqual({});
@@ -147,6 +147,34 @@ describe('class requirements', () => {
     expect(blockedClasses(fields, { gender: 'male' })).toEqual(['class_4']);
     // A question after the class never rules it out (it may be hidden for the class chosen now).
     expect(blockedClasses(fields, { gender: 'female', arabic: 'beginner' })).toEqual([]);
+  });
+});
+
+describe('class age range', () => {
+  const fields = allFields(snap);
+  it('refuses a class outside the age on 1 January of the session', () => {
+    // Born 12 March 2021: 5 years 9 months on 1 January 2027, KG (5).
+    expect(classAgeMismatch(fields, complete, '2027')).toBeNull();
+    const old = { ...complete, class_applied: 'class_1' };
+    expect(classAgeMismatch(fields, old, '2027')).toMatchObject({ option: { value: 'class_1' }, age: { years: 5, months: 9 } });
+    expect(checkAll(snap, old).errors).toEqual({ class_applied: 'class_age' });
+  });
+
+  it('applies to special-consideration classes too', () => {
+    expect(checkAll(snap, { ...complete, class_applied: 'class_4' }).errors).toEqual({ class_applied: 'class_age' });
+  });
+
+  it('waits for a valid date of birth, and leaves classes without a range open', () => {
+    expect(classAgeMismatch(fields, { ...complete, class_applied: 'class_1', date_of_birth: '' }, '2027')).toBeNull();
+    const open = fields.map((f) => (f.role === 'classApplied' ? { ...f, options: f.options.map((o) => ({ ...o, ageMin: undefined, ageMax: undefined })) } : f));
+    expect(classAgeMismatch(open, { ...complete, class_applied: 'class_1' }, '2027')).toBeNull();
+  });
+
+  it('keeps the chapter open only when the session is given', () => {
+    const s = snap.sections.find((x) => x.fields.some((f) => f.role === 'classApplied'))!;
+    const old = { ...complete, class_applied: 'class_1' };
+    expect(chapterStatus(s, old, fields, '2027').status).toBe('in_progress');
+    expect(checkSection(s, old, fields).errors.class_applied).toBeUndefined();
   });
 });
 
