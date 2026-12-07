@@ -301,13 +301,13 @@ describe('admin queries', () => {
     const now = (await adminCycle())!;
     expect(await outOfAgeApplications(now)).toEqual([]);
 
-    expect(await changeClass(a.id, 'class_1')).toEqual({ ok: true, warnings: ['বয়স ৫ বছর ৯ মাস (১ জানুয়ারি ২০২৭-এ), এই শ্রেণির জন্য বয়স অন্তত ৬ বছর'] });
+    expect(await changeClass(a.id, 'class_1')).toEqual({ ok: true, warnings: ['বয়স ৫ বছর ৯ মাস (১ জানুয়ারি ২০২৭-এ), এই শ্রেণির বয়স ৬ বছর'] });
     const [row] = await db.select().from(applications).where(eq(applications.id, a.id));
     expect(row).toMatchObject({ publicRef: a.publicRef, serial: a.serial, classValue: 'class_1', classCode: 'C1', pdfKey: null, mirroredAt: null });
     expect(row.answers.class_applied).toBe('class_1');
     const [event] = await db.select().from(applicationEvents).where(eq(applicationEvents.kind, 'class_changed'));
     expect(event).toMatchObject({ applicationId: a.id, label: a.publicRef, actor: 'admin', detail: { from: 'কেজি', to: '১ম শ্রেণী' } });
-    expect(await outOfAgeApplications(now)).toEqual([{ id: a.id, publicRef: a.publicRef, name: 'আব্দুল্লাহ', classValue: 'class_1', warning: expect.stringContaining('এই শ্রেণির জন্য বয়স অন্তত ৬ বছর') }]);
+    expect(await outOfAgeApplications(now)).toEqual([{ id: a.id, publicRef: a.publicRef, name: 'আব্দুল্লাহ', classValue: 'class_1', warning: expect.stringContaining('এই শ্রেণির বয়স ৬ বছর') }]);
 
     expect(await changeClass(a.id, 'class_1')).toEqual({ ok: false, reason: 'same' });
     expect(await changeClass(a.id, 'nope')).toEqual({ ok: false, reason: 'unknown_class' });

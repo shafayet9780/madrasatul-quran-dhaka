@@ -34,34 +34,15 @@ export function ageOn(dateOfBirth: string, on: string): Age | null {
 
 export const hasAgeRange = (o: Pick<FormOption, 'ageMin' | 'ageMax'>) => o.ageMin != null || o.ageMax != null;
 
-/** Whether the age (whole years at session start) is inside the class's range: the best fit, not a rule. */
+/** Whether the age (whole years at session start) is inside the class's range: the best fit, never a rule. */
 export function fitsAge(o: Pick<FormOption, 'ageMin' | 'ageMax'>, age: Age): boolean {
   return (o.ageMin == null || age.years >= o.ageMin) && (o.ageMax == null || age.years < o.ageMax);
-}
-
-/** The youngest age a class takes: its "from age" less the grace months; null without a "from age". */
-export function youngestAge(o: Pick<FormOption, 'ageMin'>, graceMonths = 0): Age | null {
-  if (o.ageMin == null) return null;
-  const months = Math.max(0, o.ageMin * 12 - graceMonths);
-  return { years: Math.floor(months / 12), months: months % 12 };
-}
-
-/** Whether the age may apply for the class: only the "from age" (less the grace) is a rule; an older child may apply. */
-export function allowedAge(o: Pick<FormOption, 'ageMin'>, age: Age, graceMonths = 0): boolean {
-  const youngest = youngestAge(o, graceMonths);
-  return !youngest || age.years * 12 + age.months >= youngest.years * 12 + youngest.months;
 }
 
 /** Class options whose age range contains the age. Options with no range never match ("fits the child's age" mark). */
 export function classesForAge(options: FormOption[], age: Age | null): string[] {
   if (!age) return [];
   return options.filter((o) => hasAgeRange(o) && fitsAge(o, age)).map((o) => o.value);
-}
-
-/** Class options the child is too young for (the online form refuses them); none until the date of birth is valid. */
-export function classesOutOfAge(options: FormOption[], age: Age | null, graceMonths = 0): string[] {
-  if (!age) return [];
-  return options.filter((o) => !allowedAge(o, age, graceMonths)).map((o) => o.value);
 }
 
 /** The ages a class takes, in years: "৫", "১৩–১৪", "১৩+"; '' without a range. */
@@ -87,14 +68,6 @@ export function sessionAge(dateOfBirth: unknown, session: string): Age | null {
 /** "৭ বছর ৯ মাস" / "7 years 9 months". */
 export function ageText(age: Age, locale: Locale): string {
   return locale === 'bengali' ? `${num(age.years, locale)} বছর ${num(age.months, locale)} মাস` : `${age.years} years ${age.months} months`;
-}
-
-/** The youngest age a class takes as text: "৯ বছর ৯ মাস", or "১০ বছর" on whole years; '' without a "from age". */
-export function youngestAgeText(o: Pick<FormOption, 'ageMin'>, graceMonths: number | undefined, locale: Locale): string {
-  const age = youngestAge(o, graceMonths);
-  if (!age) return '';
-  if (age.months) return ageText(age, locale);
-  return locale === 'bengali' ? `${num(age.years, locale)} বছর` : `${age.years} years`;
 }
 
 /** The age on 1 January of the session as text ("৫ বছর ৯ মাস"), or '' when the date of birth is missing or invalid. */

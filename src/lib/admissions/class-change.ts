@@ -1,4 +1,4 @@
-import { ageDateText, ageText, allowedAge, sessionAge, youngestAgeText } from './age';
+import { ageDateText, ageText, classAgesText, fitsAge, sessionAge } from './age';
 import { checkAll, classRequirementErrors, type Answers } from './answers';
 import { txt } from './display';
 import { allFields, fieldWithRole, type FormOption, type FormSnapshot } from './form-config';
@@ -24,25 +24,20 @@ export function movableClasses(current: Pick<FormSnapshot, 'sections'>, appSnaps
   return officeClasses(current).filter((o) => known.has(o.value));
 }
 
-/** The current form's grace months under a class's "from age" (class question setting). */
-export function ageGrace(snapshot: Pick<FormSnapshot, 'sections'>): number | undefined {
-  return fieldWithRole(snapshot, 'classApplied')?.ageGraceMonths;
-}
-
-/** "বয়স ৯ বছর ৬ মাস (১ জানুয়ারি ২০২৭-এ), এই শ্রেণির জন্য বয়স অন্তত ৯ বছর ৯ মাস" when the child is too young for the class (the online form's rule). */
-export function ageWarning(option: Pick<FormOption, 'ageMin'> | undefined, dateOfBirth: string | null, session: string, graceMonths?: number): string | null {
+/** "বয়স ৭ বছর ২ মাস (১ জানুয়ারি ২০২৭-এ), এই শ্রেণির বয়স ৫ বছর" when the child is outside the class's age range (too young or too old). */
+export function ageWarning(option: Pick<FormOption, 'ageMin' | 'ageMax'> | undefined, dateOfBirth: string | null, session: string): string | null {
   const age = sessionAge(dateOfBirth, session);
-  if (!option || !age || allowedAge(option, age, graceMonths)) return null;
-  return `বয়স ${ageText(age, 'bengali')} (${ageDateText(session, 'bengali')}-এ), এই শ্রেণির জন্য বয়স অন্তত ${youngestAgeText(option, graceMonths, 'bengali')}`;
+  if (!option || !age || fitsAge(option, age)) return null;
+  return `বয়স ${ageText(age, 'bengali')} (${ageDateText(session, 'bengali')}-এ), এই শ্রেণির বয়স ${classAgesText(option, 'bengali')} বছর`;
 }
 
 /**
  * What the application does not meet in its new class: the age range, the class's requirements
  * (girls only, …) and the questions the class asks that were never answered.
  */
-export function classWarnings(appSnapshot: FormSnapshot, answers: Answers, option: FormOption, dateOfBirth: string | null, session: string, graceMonths?: number): string[] {
+export function classWarnings(appSnapshot: FormSnapshot, answers: Answers, option: FormOption, dateOfBirth: string | null, session: string): string[] {
   const out: string[] = [];
-  const age = ageWarning(option, dateOfBirth, session, graceMonths);
+  const age = ageWarning(option, dateOfBirth, session);
   if (age) out.push(age);
   const fields = allFields(appSnapshot);
   for (const b of new Set([...classRequirementErrors(fields, answers).values()].map((b) => txt(b.message, 'bengali')))) out.push(b);

@@ -276,8 +276,8 @@ export default async function AdmissionsOverview() {
 
         {outOfAge.length > 0 && (
           <Card>
-            <h2 className="m-0 text-[15px] font-semibold">শ্রেণির জন্য বয়স কম ({bn(outOfAge.length)}টি)</h2>
-            <p className="m-0 mt-0.5 text-[13px] text-muted-foreground">ফর্মে শ্রেণির বয়সসীমা চালুর আগে জমা হওয়া আবেদন, বা অফিস যাদের শ্রেণি বদলেছে। দরকার হলে আবেদন খুলে শ্রেণি বদলান।</p>
+            <h2 className="m-0 text-[15px] font-semibold">বয়সের সাথে শ্রেণি মিলছে না ({bn(outOfAge.length)}টি)</h2>
+            <p className="m-0 mt-0.5 text-[13px] text-muted-foreground">শিশুর বয়সের সাথে মেলে না এমন শ্রেণিতে আবেদন, বা অফিস যাদের শ্রেণি বদলেছে। দরকার হলে আবেদন খুলে শ্রেণি বদলান।</p>
             <ul className="m-0 mt-3 list-none p-0">
               {outOfAge.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-t py-2 text-sm">

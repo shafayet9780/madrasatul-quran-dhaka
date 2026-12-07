@@ -7,8 +7,8 @@ import { ChevronRight, CircleAlert } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/shadcn/button';
 import { saveAnswers } from '@/app/[locale]/pre-admission/actions';
-import { ageDateText, ageOn, classesForAge, classesOutOfAge, sessionStart, youngestAgeText } from '@/lib/admissions/age';
-import { blockedClasses, checkField, checkSection, classAgeMismatch, classRequirementErrors, isVisible, type AnswerError, type Answers, type AnswerValue } from '@/lib/admissions/answers';
+import { ageDateText, ageOn, classesForAge, sessionStart } from '@/lib/admissions/age';
+import { blockedClasses, checkField, checkSection, classRequirementErrors, isVisible, type AnswerError, type Answers, type AnswerValue } from '@/lib/admissions/answers';
 import { num, txt, type Locale } from '@/lib/admissions/display';
 import type { FormField, FormSection, Transport } from '@/lib/admissions/form-config';
 import type { Step } from '@/lib/admissions/pages';
@@ -170,18 +170,15 @@ export function ChapterForm({ locale, applicationId, session, section, otherFiel
   const dobYears = Array.from({ length: 14 }, (_, i) => sessionYear - 2 - i);
 
   const stopField = section.fields.find((f) => f.type === 'transportStop');
-  const check = checkSection(section, answers, all, session);
+  const check = checkSection(section, answers, all);
   // The chosen class's requirements (e.g. girls only), shown on the question that breaks one.
   const broken = classRequirementErrors(all, answers);
-  // A class outside the child's age range (a draft may have chosen it before the date of birth changed).
-  const outOfAge = classAgeMismatch(all, answers, session);
-  const ageError = (f: FormField) => outOfAge?.field.key === f.key;
   // A class closed after this draft chose it shows at once, like a broken requirement.
   const closedChoice = (f: FormField) => !!f.closedOptions?.some((o) => o.value === answers[f.key]);
   const errorFor = (f: FormField): AnswerError | undefined => {
-    if (!showAll && !touched.has(f.key) && !broken.has(f.key) && !closedChoice(f) && !ageError(f)) return undefined;
+    if (!showAll && !touched.has(f.key) && !broken.has(f.key) && !closedChoice(f)) return undefined;
     if (!isVisible(f, answers)) return undefined;
-    return checkField(f, answers[f.key]).error ?? (ageError(f) ? 'class_age' : broken.has(f.key) ? 'class_requirement' : undefined);
+    return checkField(f, answers[f.key]).error ?? (broken.has(f.key) ? 'class_requirement' : undefined);
   };
   const errorText = (f: FormField, e: AnswerError | undefined) => {
     if (!e) return null;
@@ -189,7 +186,6 @@ export function ChapterForm({ locale, applicationId, session, section, otherFiel
       const b = broken.get(f.key)!;
       return t('chapter.errors.class_requirement', { class: txt(b.className, locale), message: txt(b.message, locale) });
     }
-    if (e === 'class_age' && outOfAge) return t('chapter.errors.class_age', { class: txt(outOfAge.option.label, locale), age: youngestAgeText(outOfAge.option, outOfAge.field.ageGraceMonths, locale), date: ageDateText(session, locale) });
     if (e === 'class_closed') return t('chapter.errors.class_closed', { class: txt(f.closedOptions?.find((o) => o.value === answers[f.key])?.label, locale) });
     if (e === 'required' && f.type === 'file') return t('chapter.errors.required');
     return t(`chapter.errors.${e}`);
@@ -311,7 +307,7 @@ export function ChapterForm({ locale, applicationId, session, section, otherFiel
                                 setTouched((s) => (s.has(f.key) ? s : new Set(s).add(f.key)));
                                 void flush();
                               }}
-                              classFit={f.role === 'classApplied' ? { fits: classesForAge(f.options, age), outOfAge: classesOutOfAge(f.options, age, f.ageGraceMonths), age, blocked: blockedClasses(all, answers), unmet: broken.size > 0 } : undefined}
+                              classFit={f.role === 'classApplied' ? { fits: classesForAge(f.options, age), age, blocked: blockedClasses(all, answers), unmet: broken.size > 0 } : undefined}
                               years={f.role === 'dateOfBirth' ? dobYears : undefined}
                               transport={f.type === 'transportStop' ? transport : undefined}
                             />
