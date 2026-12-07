@@ -1,5 +1,5 @@
-import { allowedAge, parseIsoDate, sessionAge, type Age } from './age';
-import { FILE_MISSING, START_ROLES, allFields, startQuestions, type FormField, type FormOption, type FormSection, type FormSnapshot } from './form-config';
+import { parseIsoDate } from './age';
+import { FILE_MISSING, START_ROLES, allFields, startQuestions, type FormField, type FormSection, type FormSnapshot } from './form-config';
 import { normaliseEmail, normaliseMobile, toAsciiDigits } from './normalise';
 
 // Answers are stored per field key. The same rules run in the browser (inline errors, chapter
@@ -10,7 +10,7 @@ export type FileAnswer = { key: string; name: string; size: number; type: string
 export type AnswerValue = string | string[] | number | FileAnswer;
 export type Answers = Record<string, AnswerValue>;
 
-export type AnswerError = 'required' | 'invalid' | 'invalid_option' | 'invalid_mobile' | 'invalid_email' | 'invalid_date' | 'invalid_number' | 'class_requirement' | 'class_closed' | 'class_age';
+export type AnswerError = 'required' | 'invalid' | 'invalid_option' | 'invalid_mobile' | 'invalid_email' | 'invalid_date' | 'invalid_number' | 'class_requirement' | 'class_closed';
 
 const MAX_TEXT = 500;
 const MAX_LONG_TEXT = 3000;
@@ -177,36 +177,20 @@ export function blockedClasses(fields: FormField[], answers: Answers): string[] 
   return fields[at].options.filter((o) => (o.requires ?? []).some(breaks)).map((o) => o.value);
 }
 
-/**
- * The chosen class when the child on 1 January of the session is younger than its "from age" less
- * the class question's grace months: the online form refuses it (an older child may apply; the
- * office can still move a child, see the admin's class change). Null while the date of birth is
- * missing or invalid, or the class has no "from age".
- */
-export function classAgeMismatch(fields: FormField[], answers: Answers, session: string): { field: FormField; option: FormOption; age: Age } | null {
-  const classField = fields.find((f) => f.role === 'classApplied');
-  const dobField = fields.find((f) => f.role === 'dateOfBirth');
-  const option = classField?.options.find((o) => o.value === answers[classField.key]);
-  const age = dobField ? sessionAge(answers[dobField.key], session) : null;
-  return classField && option && age && !allowedAge(option, age, classField.ageGraceMonths) ? { field: classField, option, age } : null;
-}
-
 export type SectionCheck = { errors: Record<string, AnswerError>; values: Answers; required: number; answered: number };
 
 /**
  * Full check of one chapter: required visible fields, formats, normalised values, and the chosen
- * class's requirements when `fields` (every field of the form) is given, and its age range when the
- * session is given too. Hidden fields are dropped.
+ * class's requirements when `fields` (every field of the form) is given. Hidden fields are dropped.
  */
-export function checkSection(section: FormSection, answers: Answers, fields?: FormField[], session?: string): SectionCheck {
+export function checkSection(section: FormSection, answers: Answers, fields?: FormField[]): SectionCheck {
   const result: SectionCheck = { errors: {}, values: {}, required: 0, answered: 0 };
   const broken = fields ? classRequirementErrors(fields, answers) : new Map<string, BrokenRequirement>();
-  const outOfAge = fields && session ? classAgeMismatch(fields, answers, session) : null;
   for (const f of section.fields) {
     if (!isVisible(f, answers)) continue;
     const checked = checkField(f, answers[f.key]);
     const { value } = checked;
-    const error = checked.error ?? (outOfAge?.field.key === f.key ? ('class_age' as const) : broken.has(f.key) ? ('class_requirement' as const) : undefined);
+    const error = checked.error ?? (broken.has(f.key) ? ('class_requirement' as const) : undefined);
     if (f.required) result.required += 1;
     if (f.required && !error) result.answered += 1;
     if (error) result.errors[f.key] = error;
@@ -218,8 +202,8 @@ export function checkSection(section: FormSection, answers: Answers, fields?: Fo
 export type ChapterStatus = 'done' | 'in_progress' | 'not_started';
 
 /** Hub status per chapter: done when it has no errors; in progress when anything is answered. */
-export function chapterStatus(section: FormSection, answers: Answers, fields?: FormField[], session?: string): { status: ChapterStatus; required: number; answered: number } {
-  const check = checkSection(section, answers, fields, session);
+export function chapterStatus(section: FormSection, answers: Answers, fields?: FormField[]): { status: ChapterStatus; required: number; answered: number } {
+  const check = checkSection(section, answers, fields);
   const touched = section.fields.some((f) => !isEmpty(answers[f.key]));
   const status: ChapterStatus = Object.keys(check.errors).length === 0 ? 'done' : touched ? 'in_progress' : 'not_started';
   return { status, required: check.required, answered: check.answered };
@@ -255,7 +239,7 @@ export function checkAll(snapshot: FormSnapshot, answers: Answers): { errors: Re
   const values: Answers = {};
   const fields = allFields(snapshot);
   for (const s of snapshot.sections) {
-    const check = checkSection(s, answers, fields, snapshot.settings.session);
+    const check = checkSection(s, answers, fields);
     Object.assign(errors, check.errors);
     Object.assign(values, check.values);
   }

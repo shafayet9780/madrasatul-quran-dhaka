@@ -55,14 +55,14 @@ export const admissionOption = defineType({
       title: 'From age (years at session start)',
       type: 'number',
       fieldset: 'class',
-      description: 'The online form refuses a younger child, less the “Age grace” months set on the class question (the paper form only prints the ages; the office can still move a child). Leave both ages empty to take any age.',
+      description: 'With “Up to age”, marks the class that fits the child’s age on the online form; a child of any age can still apply for any class. The paper form prints the ages. Leave both empty for no age.',
     }),
     defineField({
       name: 'ageMax',
       title: 'Up to age (years at session start, not included)',
       type: 'number',
       fieldset: 'class',
-      description: 'Marks the class that fits the child’s age; an older child can still apply. Nursery for 4-year-olds: from 4, up to 5.',
+      description: 'A child of this age no longer fits. Nursery for 4-year-olds: from 4, up to 5.',
     }),
     defineField({ name: 'special', title: 'By special consideration', type: 'boolean', fieldset: 'class' }),
     defineField({
@@ -144,15 +144,6 @@ export const admissionField = defineType({
     }),
     { ...bi('missingLabel', 'Text of the “don’t have it now” tick box'), hidden: ({ parent }: any) => parent?.type !== 'file' || !parent?.allowMissing },
     { ...bi('missingNote', 'Note shown once it is ticked', { rows: 2 }), hidden: ({ parent }: any) => parent?.type !== 'file' || !parent?.allowMissing },
-    defineField({
-      name: 'ageGraceMonths',
-      title: 'Age grace (months)',
-      type: 'number',
-      description: 'A child this many months younger than a class’s “From age” may still apply. With 3, class 4 (from 10) takes a child of 9 years 9 months. Empty or 0: the from age is strict.',
-      // Kept visible while it holds a value, so one left on a field whose role changed can be cleared.
-      hidden: ({ parent }) => parent?.role !== 'classApplied' && parent?.ageGraceMonths == null,
-      validation: (Rule) => Rule.integer().min(0).max(11),
-    }),
     bi('placeholder', 'Placeholder'),
     bi('help', 'Help text'),
     defineField({

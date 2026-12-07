@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockedClasses, chapterStatus, checkAll, checkField, checkSection, classAgeMismatch, classRequirementErrors, isVisible, sanitizeDraft, type Answers } from './answers';
+import { blockedClasses, chapterStatus, checkAll, checkField, checkSection, classRequirementErrors, isVisible, sanitizeDraft, type Answers } from './answers';
 import { allFields } from './form-config';
 import { sampleSnapshot } from './testing/fixtures';
 
@@ -151,38 +151,9 @@ describe('class requirements', () => {
 });
 
 describe('class age range', () => {
-  const fields = allFields(snap);
-  it('refuses a class outside the age on 1 January of the session', () => {
+  it('never refuses a class for the child’s age', () => {
     // Born 12 March 2021: 5 years 9 months on 1 January 2027, KG (5).
-    expect(classAgeMismatch(fields, complete, '2027')).toBeNull();
-    const old = { ...complete, class_applied: 'class_1' };
-    expect(classAgeMismatch(fields, old, '2027')).toMatchObject({ option: { value: 'class_1' }, age: { years: 5, months: 9 } });
-    expect(checkAll(snap, old).errors).toEqual({ class_applied: 'class_age' });
-  });
-
-  it('lets an older child apply, and a younger one within the class question’s grace', () => {
-    expect(checkAll(snap, { ...complete, class_applied: 'nursery' }).errors).toEqual({});
-    const graced = fields.map((f) => (f.role === 'classApplied' ? { ...f, ageGraceMonths: 3 } : f));
-    // 5 years 9 months: class 1 (from 6) with 3 months' grace.
-    expect(classAgeMismatch(graced, { ...complete, class_applied: 'class_1' }, '2027')).toBeNull();
-    expect(classAgeMismatch(graced, { ...complete, class_applied: 'class_1', date_of_birth: '2021-04-12' }, '2027')).toMatchObject({ option: { value: 'class_1' } });
-  });
-
-  it('applies to special-consideration classes too', () => {
-    expect(checkAll(snap, { ...complete, class_applied: 'class_4' }).errors).toEqual({ class_applied: 'class_age' });
-  });
-
-  it('waits for a valid date of birth, and leaves classes without a range open', () => {
-    expect(classAgeMismatch(fields, { ...complete, class_applied: 'class_1', date_of_birth: '' }, '2027')).toBeNull();
-    const open = fields.map((f) => (f.role === 'classApplied' ? { ...f, options: f.options.map((o) => ({ ...o, ageMin: undefined, ageMax: undefined })) } : f));
-    expect(classAgeMismatch(open, { ...complete, class_applied: 'class_1' }, '2027')).toBeNull();
-  });
-
-  it('keeps the chapter open only when the session is given', () => {
-    const s = snap.sections.find((x) => x.fields.some((f) => f.role === 'classApplied'))!;
-    const old = { ...complete, class_applied: 'class_1' };
-    expect(chapterStatus(s, old, fields, '2027').status).toBe('in_progress');
-    expect(checkSection(s, old, fields).errors.class_applied).toBeUndefined();
+    for (const c of ['nursery', 'kg', 'class_1', 'class_4']) expect(checkAll(snap, { ...complete, class_applied: c }).errors).toEqual({});
   });
 });
 

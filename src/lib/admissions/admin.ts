@@ -2,7 +2,7 @@ import 'server-only';
 import { and, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { ApplicationStatus } from './admin-labels';
 import type { FileAnswer } from './answers';
-import { ageGrace, ageWarning, classWarnings, movableClasses, officeClasses } from './class-change';
+import { ageWarning, classWarnings, movableClasses, officeClasses } from './class-change';
 import { cycleClasses, loadSnapshot, routeSeats, withOfficeStops } from './cycle';
 import { getAdmissionsDb } from './db';
 import { evalReceiptRef } from './admin-labels';
@@ -206,7 +206,7 @@ export async function changeClass(id: string, value: string): Promise<ClassChang
   if (!changed) return { ok: false, reason: 'changed' };
   const from = [...officeClasses(cycle.snapshot), ...officeClasses(appSnapshot)].find((o) => o.value === app.classValue);
   await logEvent(id, app.publicRef, 'class_changed', 'admin', { from: from ? from.label.bengali : app.classValue, to: option.label.bengali });
-  return { ok: true, warnings: classWarnings(appSnapshot, answers, option, app.dateOfBirth, cycle.session, ageGrace(cycle.snapshot)) };
+  return { ok: true, warnings: classWarnings(appSnapshot, answers, option, app.dateOfBirth, cycle.session) };
 }
 
 export type TransportChange = { ok: true; warnings: string[] } | { ok: false; reason: 'not_found' | 'not_paid' | 'no_transport' | 'invalid' | 'same' | 'changed' };
@@ -259,7 +259,7 @@ async function seatWarnings(cycle: AdminCycle, stop: unknown, stopKey: string, b
 
 export type OutOfAgeRow = { id: string; publicRef: string; name: string | null; classValue: string; warning: string };
 
-/** Paid applications whose child is too young for their class, by the current form's ages and grace. */
+/** Paid applications whose child is outside the age range of their class, by the current form's ranges. */
 export async function outOfAgeApplications(cycle: AdminCycle): Promise<OutOfAgeRow[]> {
   const rows = await getAdmissionsDb()
     .select({ id: applications.id, publicRef: applications.publicRef, name: applications.studentNameBn, classValue: applications.classValue, dateOfBirth: applications.dateOfBirth })
@@ -267,9 +267,8 @@ export async function outOfAgeApplications(cycle: AdminCycle): Promise<OutOfAgeR
     .where(and(eq(applications.cycleId, cycle.cycleId), isNotNull(applications.publicRef), eq(applications.isTest, false)))
     .orderBy(applications.classCode, applications.serial);
   const classes = officeClasses(cycle.snapshot);
-  const grace = ageGrace(cycle.snapshot);
   return rows.flatMap((r) => {
-    const warning = ageWarning(classes.find((o) => o.value === r.classValue), r.dateOfBirth, cycle.session, grace);
+    const warning = ageWarning(classes.find((o) => o.value === r.classValue), r.dateOfBirth, cycle.session);
     return warning && r.publicRef && r.classValue ? [{ id: r.id, publicRef: r.publicRef, name: r.name, classValue: r.classValue, warning }] : [];
   });
 }

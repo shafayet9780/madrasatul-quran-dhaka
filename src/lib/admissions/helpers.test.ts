@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allowedAge, ageOn, classAgesText, classesForAge, classesOutOfAge, parseIsoDate, sessionStart, youngestAgeText } from './age';
+import { ageOn, classAgesText, classesForAge, parseIsoDate, sessionStart } from './age';
 import { formatApplicationId, parseApplicationId } from './ids';
 import { emailSuggestion, formatMobile, normaliseEmail, normaliseMobile } from './normalise';
 import { fieldWithRole } from './form-config';
@@ -49,26 +49,6 @@ describe('age', () => {
     expect(classesForAge(options, { years: 5, months: 9 })).toEqual(['kg']);
     expect(classesForAge(options, { years: 3, months: 0 })).toEqual([]);
     expect(classesForAge(options, null)).toEqual([]);
-  });
-
-  it('rules out only the classes the child is too young for, never one without a range', () => {
-    const options = [...fieldWithRole(sampleSnapshot(), 'classApplied')!.options, { value: 'hifz', label: { bengali: 'হিফজ' }, code: 'H' }];
-    expect(classesOutOfAge(options, { years: 5, months: 9 })).toEqual(['class_1', 'class_4']);
-    expect(classesOutOfAge(options, { years: 5, months: 9 }, 3)).toEqual(['class_4']);
-    expect(classesOutOfAge(options, null)).toEqual([]);
-  });
-
-  it('lets a child under the from age apply within the grace months', () => {
-    const class4 = { ageMin: 10, ageMax: 11 };
-    expect(allowedAge(class4, { years: 9, months: 9 }, 3)).toBe(true);
-    expect(allowedAge(class4, { years: 9, months: 8 }, 3)).toBe(false);
-    expect(allowedAge(class4, { years: 9, months: 6 }, 3)).toBe(false);
-    expect(allowedAge(class4, { years: 9, months: 11 })).toBe(false);
-    expect(allowedAge(class4, { years: 14, months: 0 }, 3)).toBe(true);
-    expect(allowedAge({}, { years: 1, months: 0 }, 3)).toBe(true);
-    expect(youngestAgeText(class4, 3, 'bengali')).toBe('৯ বছর ৯ মাস');
-    expect(youngestAgeText(class4, 3, 'english')).toBe('9 years 9 months');
-    expect(youngestAgeText(class4, undefined, 'bengali')).toBe('১০ বছর');
   });
 
   it('writes a class age range', () => {

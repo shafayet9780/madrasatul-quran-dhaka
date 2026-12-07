@@ -87,8 +87,6 @@ const field = z.object({
   /** Shown only when another field's answer is one of these values. */
   showWhen: condition.optional(),
   options: z.array(option).default([]),
-  /** Class field only: months a child may be under a class's "from age" and still apply (none: the from age is strict). */
-  ageGraceMonths: z.number().int().min(0).max(11).optional(),
   /**
    * Class field only: classes closed for the session (Studio: “Closed for this session”). Not
    * offered to guardians; kept so the office still finds applications made for them.
@@ -193,7 +191,6 @@ export type RawField = {
   }[];
   allowMissing?: boolean;
   missingLabel?: { bengali?: string; english?: string };
-  ageGraceMonths?: number;
   closedOptions?: RawField['options'];
 };
 export type RawSection = { key?: string; title?: { bengali?: string }; groups?: { key?: string }[]; fields?: RawField[] };
@@ -238,8 +235,6 @@ export function checkFormConfig(sections: RawSection[] | undefined): string[] {
         if ((f.options ?? []).some((o) => !o.value?.trim() || !o.label?.bengali?.trim())) problems.push(`${where}: every option needs a value and a Bengali label.`);
       }
 
-      if (f.role !== 'classApplied' && f.ageGraceMonths != null) problems.push(`${where}: the age grace works on the class question only.`);
-      if (f.ageGraceMonths != null && !(Number.isInteger(f.ageGraceMonths) && f.ageGraceMonths >= 0 && f.ageGraceMonths <= 11)) problems.push(`${where}: the age grace must be whole months, 0 to 11.`);
       if (f.role !== 'classApplied' && (f.options ?? []).some((o) => o.requires?.length)) problems.push(`${where}: requirements work on the class question only.`);
       if (type !== 'checkbox' && (f.options ?? []).some((o) => o.exclusive)) problems.push(`${where}: “Only this choice” works on checkbox questions only.`);
       if (type === 'file' && f.allowMissing && !f.missingLabel?.bengali?.trim()) problems.push(`${where}: add the text of the “don't have it now” tick box.`);

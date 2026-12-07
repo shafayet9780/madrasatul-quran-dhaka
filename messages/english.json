@@ -873,8 +873,7 @@
         "invalid_date": "Enter a valid date",
         "invalid_number": "Enter a number",
         "class_requirement": "{class}: {message}",
-        "class_closed": "{class}: closed this session, please choose another class",
-        "class_age": "{class}: the child must be at least {age} old on {date}. Choose a class that fits the child's age, or check the date of birth."
+        "class_closed": "{class}: closed this session, please choose another class"
       }
     },
     "file": {

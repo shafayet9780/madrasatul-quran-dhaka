@@ -11,7 +11,7 @@ import { PAYMENT_STATUS_LABEL, evalReceiptRef, eventText, shortDate } from '@/li
 import { answerText } from '@/lib/admissions/answer-text';
 import { isMissingFile, isVisible, type FileAnswer } from '@/lib/admissions/answers';
 import { ageDateText, classAgesText, sessionAgeText } from '@/lib/admissions/age';
-import { ageGrace, ageWarning, movableClasses, officeClasses } from '@/lib/admissions/class-change';
+import { ageWarning, movableClasses, officeClasses } from '@/lib/admissions/class-change';
 import { dateTime, longDate, taka, txt } from '@/lib/admissions/display';
 import { NO_ROUTE, NO_ROUTE_LABEL, fieldWithRole } from '@/lib/admissions/form-config';
 import { formatMobile, toBengaliDigits as bn } from '@/lib/admissions/normalise';
@@ -48,12 +48,11 @@ export default async function ApplicationPage({ params, searchParams }: Props) {
   // A draft may still hold a class closed since (closedOptions).
   const classOption = [...classes, ...(classField?.options ?? []), ...(classField?.closedOptions ?? [])].find((o) => o.value === app.classValue);
   const classLabel = txt(classOption?.label, 'bengali');
-  const grace = cycle?.cycleId === app.cycleId ? ageGrace(cycle.snapshot) : undefined;
-  const outOfAge = classes.length ? ageWarning(classOption, app.dateOfBirth, snapshot.settings.session, grace) : null;
+  const outOfAge = classes.length ? ageWarning(classOption, app.dateOfBirth, snapshot.settings.session) : null;
   const classChoices = (cycle?.cycleId === app.cycleId ? movableClasses(cycle.snapshot, snapshot) : []).map((o) => {
     const ages = classAgesText(o, 'bengali');
-    const tooYoung = !!ageWarning(o, app.dateOfBirth, snapshot.settings.session, grace);
-    return { value: o.value, label: [txt(o.label, 'bengali'), ages && `বয়স ${ages}`, tooYoung && 'বয়স কম', o.closed && 'অনলাইনে বন্ধ'].filter(Boolean).join(' · ') };
+    const outside = !!ageWarning(o, app.dateOfBirth, snapshot.settings.session);
+    return { value: o.value, label: [txt(o.label, 'bengali'), ages && `বয়স ${ages}`, outside && 'বয়সের বাইরে', o.closed && 'অনলাইনে বন্ধ'].filter(Boolean).join(' · ') };
   });
   const photoField = fieldWithRole(snapshot, 'studentPhoto');
   const photo = photoField ? (app.answers[photoField.key] as FileAnswer | undefined) : undefined;

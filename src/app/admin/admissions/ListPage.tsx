@@ -86,7 +86,7 @@ export function OfflineFormButton() {
 function progress(status: ApplicationStatus, snapshot: FormSnapshot | null, answers: Record<string, unknown>): string {
   if (status === 'unpaid') return 'ফর্ম সম্পূর্ণ';
   if (!snapshot) return '';
-  const chapters = guardianSections(snapshot, answers as never).map((s) => chapterStatus(s, answers as never, allFields(snapshot), snapshot.settings.session));
+  const chapters = guardianSections(snapshot, answers as never).map((s) => chapterStatus(s, answers as never, allFields(snapshot)));
   if (chapters.every((c) => c.answered === 0)) return 'শুধু শুরু';
   return `${bn(chapters.length)}টির মধ্যে ${bn(chapters.filter((c) => c.status === 'done').length)}টি ধাপ`;
 }
